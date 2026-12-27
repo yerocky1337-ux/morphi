@@ -1,0 +1,4 @@
+RSL_class_list.txt: ai-forever/easy_sign, https://github.com/ai-forever/easy_sign
+Source: https://raw.githubusercontent.com/ai-forever/easy_sign/main/RSL_class_list.txt
+Licence: Creative Commons Attribution-ShareAlike 4.0 International (LICENSE-CC-BY-SA-4.0.txt).
+Catalog copied without intentional changes. It contains labels, not descriptions, videos, or a recognition model.

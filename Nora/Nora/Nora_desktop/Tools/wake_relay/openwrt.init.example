@@ -1,0 +1,30 @@
+#!/bin/sh /etc/rc.common
+START=95
+STOP=10
+USE_PROCD=1
+
+start_service() {
+    config_load nora-wake-relay
+    local token owner mac broadcast host port user key
+    config_get token main token
+    config_get owner main owner
+    config_get mac main mac
+    config_get broadcast main broadcast '255.255.255.255'
+    config_get host main host ''
+    config_get port main port '22'
+    config_get user main user ''
+    config_get key main key ''
+    [ -n "$token" ] && [ -n "$owner" ] && [ -n "$mac" ] || return 1
+    procd_open_instance
+    procd_set_param command /usr/bin/python3 /opt/nora-wake-relay/relay.py
+    procd_set_param user nobody
+    procd_set_param env "NORA_WAKE_BOT_TOKEN=$token" "NORA_WAKE_USER_ID=$owner" \
+        "NORA_WAKE_MAC=$mac" "NORA_WAKE_BROADCAST=$broadcast" \
+        "NORA_WAKE_HOST=$host" "NORA_WAKE_PORT=$port" \
+        "NORA_SSH_USER=$user" "NORA_SSH_KEY=$key" "PYTHONDONTWRITEBYTECODE=1"
+    procd_set_param respawn 3600 5 5
+    procd_set_param stdout 1
+    procd_set_param stderr 1
+    procd_set_param file /etc/config/nora-wake-relay
+    procd_close_instance
+}

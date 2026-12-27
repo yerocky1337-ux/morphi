@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Дорожная карта Nora Desktop. Планы, статусы и выпуски приложения для Mac.">
+  <title>Дорожная карта · Nora Desktop</title>
+  <link rel="icon" href="data:image/png;base64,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" type="image/png">
+  <style>
+:root {
+  --bg:#0d0e12;--panel:#15161e;--raised:#1b1c26;--line:#2b2d39;--text:#f6f2f7;--muted:#b4b2c1;
+  --accent:#ff7397;--mint:#99dfbc;--gold:#ffc47f;--planned:#abbdf2;
+  --ease-out:cubic-bezier(.23,1,.32,1);
+  font-family:"Geist","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--text);background:var(--bg);line-height:1.55;
+}
+*{box-sizing:border-box}body{margin:0}a{color:inherit}button,input,select{font:inherit}
+button,input,select,summary{outline-offset:4px} :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.shell{width:min(1120px,calc(100% - 56px));margin-inline:auto}
+.header{border-bottom:1px solid var(--line);background:#0d0e12}
+.nav,.nav nav,.brand,.overview-heading,.section-head,.status,.phase-head,.item-title,.item-meta,.footer{display:flex;align-items:center}
+.nav{min-height:68px;justify-content:space-between}.nav nav{gap:28px}.nav a,.footer a{font-size:.9375rem;text-decoration:none;color:var(--muted)}
+.brand{gap:10px;color:var(--text)!important;font-weight:720;letter-spacing:-.02em}.brand img{border-radius:9px}
+.nav a:hover,.footer a:hover{color:var(--text)}.hero{display:grid;grid-template-columns:1.25fr 1fr;gap:62px;align-items:center;padding-block:83px 54px}
+.eyebrow,.caption,.item-id,.counts,.status,.priority,.feature-meta,.release-chip{font-size:.875rem}
+.eyebrow{margin:0 0 15px;color:var(--accent);font-weight:720;letter-spacing:.12em}
+.pulse{display:inline-block;width:.52rem;height:.52rem;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:2px}
+h1,h2,h3,p{margin-top:0}h1{font-size:clamp(3.25rem,7.4vw,6rem);line-height:.95;letter-spacing:-.082em;margin-bottom:20px}
+h1 em{font-style:normal;color:var(--accent)}.lede{max-width:420px;margin:0 0 25px;color:var(--muted);font-size:1.125rem}
+.primary{display:inline-flex;padding:11px 17px;border-radius:9px;background:var(--accent);color:#230b15;text-decoration:none;font-weight:750}
+.overview{padding:25px;border:1px solid #3d2b3c;border-radius:18px;background:radial-gradient(ellipse at 110% 0%,#352035,transparent 68%),var(--panel)}
+.overview-heading{justify-content:space-between;gap:10px;margin-bottom:22px}.overview h2{font-size:1rem;margin:0}
+.release-chip{border:1px solid #594156;color:#ffd1de;padding:3px 8px;border-radius:6px;text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.total{display:block;font-size:clamp(3.4rem,6.8vw,5rem);line-height:1;letter-spacing:-.09em;font-variant-numeric:tabular-nums}
+.caption{display:block;color:var(--muted);margin:3px 0 17px}
+.meter{display:flex;gap:3px;height:8px;border-radius:20px;overflow:hidden;margin-bottom:18px;background:#262734}
+.meter span{border-radius:20px;transform-origin:left}
+.legend{display:grid;gap:7px;grid-template-columns:repeat(3,1fr)}
+.legend-row{display:grid;gap:1px;font-size:.875rem;color:var(--muted)}
+.legend-row strong{color:var(--text);font-weight:700}.legend-row strong::before{content:"";display:inline-block;background:var(--tone);width:.46rem;height:.46rem;border-radius:50%;margin-right:6px;vertical-align:2px}
+.done{--tone:var(--mint)}.checking{--tone:var(--gold)}.planned{--tone:var(--planned)}
+.meter span{background:var(--tone)}
+.collaboration{padding-bottom:60px}.section-head{justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 16px}
+.section-head h2{margin:0;font-size:clamp(1.65rem,3.2vw,2.35rem);letter-spacing:-.048em;line-height:1.12}.section-head p{color:var(--muted);margin:0}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.feature-tile{display:block;padding:17px;border:1px solid var(--line);border-radius:11px;background:var(--panel);text-decoration:none}
+.feature-tile h3{font-size:1.07rem;margin:10px 0 3px}.feature-tile p{color:var(--muted);margin:0;font-size:.9375rem}
+.feature-meta{color:var(--tone);display:inline-block}.feature-tile:first-child{border-color:#423142}
+.roadmap{padding-bottom:64px;scroll-margin-top:18px}
+.filters{display:grid;grid-template-columns:minmax(160px,1fr) auto auto;gap:9px;padding:0;margin:20px 0 12px}
+.search,.select{position:relative}.search input,.select select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);padding:8px 11px}
+.search input{padding-left:38px}.search input::placeholder{color:var(--muted)}.search-icon{position:absolute;inset:15px auto auto 14px;width:13px;height:13px;border:1.6px solid var(--muted);border-radius:50%;pointer-events:none}
+.search-icon::after{content:"";position:absolute;width:6px;height:1.6px;background:var(--muted);transform:rotate(46deg);right:-4px;bottom:-2px}
+.select select{appearance:none;padding-right:30px}.select::after{content:"";position:absolute;right:13px;top:17px;width:6px;height:6px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.phases{display:flex;flex-wrap:wrap;gap:7px}.phases button,.ghost{cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:6px 11px;background:transparent;color:var(--muted);font-size:.875rem}
+.phases button[aria-pressed=true]{color:#ffcadd;border-color:#84465c;background:#301b27}
+.counts{color:var(--muted);margin:16px 0 10px;font-variant-numeric:tabular-nums}
+.phase-group{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:12px;overflow:hidden}
+.phase-head{justify-content:space-between;gap:10px;padding:12px 16px;background:var(--raised);border-bottom:1px solid var(--line)}
+.phase-head h3{font-size:1.03rem;margin:0}.phase-head span{font-size:.875rem;color:var(--muted)}
+.task+ .task{border-top:1px solid var(--line)}.task{scroll-margin-top:15px}
+.task summary{display:grid;grid-template-columns:minmax(0,1fr) auto 11px;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;list-style:none;min-height:51px}
+summary::-webkit-details-marker{display:none}.task summary::after{content:"";width:6px;height:6px;border-bottom:1.5px solid var(--muted);border-right:1.5px solid var(--muted);transform:rotate(45deg)}
+.task[open] summary::after{transform:rotate(225deg)}.task[open] summary,.task summary:hover{background:#1e1d28}
+.task summary:focus-visible{outline-offset:-3px}.item-title{gap:9px;min-width:0;font-weight:650}.item-id{color:var(--muted);width:2.6rem;flex:none;font-variant-numeric:tabular-nums;font-weight:500}
+.item-meta{gap:11px}.status{color:var(--tone);white-space:nowrap}.priority{color:var(--muted);font-variant-numeric:tabular-nums}
+.detail{padding:0 16px 14px 64px;color:var(--muted);background:#1e1d28}.detail p{margin:0 0 8px}.detail small{font-size:.875rem}
+.empty{padding:18px;border:1px dashed var(--line);border-radius:10px;color:var(--muted)}.empty p{margin-bottom:10px}
+.releases{padding-bottom:52px}.release-list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.release{padding:17px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}.release:first-child{border-color:#6a3c50}
+.release h3{font-size:1.1rem;color:var(--accent);margin:0 0 8px}.release ul,.history ul{padding-left:20px;margin:0;color:var(--muted)}
+.release li+li,.history li+li{margin-top:6px}
+.history{margin-top:12px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:12px 17px}
+.history summary{cursor:pointer;font-weight:650}.history[open] summary{margin-bottom:10px}.footer{border-top:1px solid var(--line);padding-block:21px;justify-content:space-between;color:var(--muted)}
+.sr,.skip:not(:focus){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip:focus{position:fixed;z-index:2;top:8px;left:10px;background:var(--panel);padding:9px}
+@media (hover:hover) and (pointer:fine){
+  .feature-tile{transition:transform 150ms var(--ease-out)}
+  .feature-tile:hover{transform:translateY(-3px);border-color:#9c536e}
+}
+@media (prefers-reduced-motion:no-preference){
+  .enter{animation:arrive 220ms var(--ease-out) both}.overview.enter{animation-delay:55ms}
+  .meter span{animation:fill-in 240ms var(--ease-out) both;animation-delay:90ms}
+  @keyframes arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes fill-in{from{transform:scaleX(.4);opacity:0}to{transform:scaleX(1);opacity:1}}
+}
+@media (prefers-reduced-motion:reduce){.feature-tile{transition:none}.feature-tile:hover{transform:none}}
+@media (max-width:770px){
+  .hero{grid-template-columns:1fr;gap:28px;padding-block:54px 37px}.collaboration,.roadmap{padding-bottom:40px}
+  .section-head{display:block}.section-head p{margin-top:5px}.feature-grid{grid-template-columns:1fr;gap:8px}
+}
+@media (max-width:510px){
+  .shell{width:calc(100% - 28px)}.nav nav{gap:13px}.nav{min-height:57px}.hero{padding-top:42px}
+  .filters{grid-template-columns:1fr 1fr}.search{grid-column:1/-1}.select select{min-width:0;font-size:.9rem}
+  .release-list{grid-template-columns:1fr}.task summary{grid-template-columns:minmax(0,1fr) auto 9px;gap:8px;padding-inline:10px}
+  .item-title{align-items:baseline;gap:5px}.item-id{width:2rem}.detail{padding-left:44px}.item-meta .priority{display:none}
+}
+.item-title > :last-child,.detail{overflow-wrap:anywhere}
+.facts{margin:8px 0 0;padding-left:19px}
+.facts li+li{margin-top:4px}
+
+.workspace-tools{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-top:14px}
+.segmented{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--panel)}
+.segmented button{border:0;background:transparent;color:var(--muted);border-radius:5px;padding:5px 12px;min-height:34px;cursor:pointer}
+.segmented button[aria-pressed=true],.ghost[aria-pressed=true]{background:#422033;color:#ffcadc}
+.workspace-tools>.ghost,.personal-tools>summary{min-height:39px;line-height:25px}
+.personal-tools{margin-left:auto}
+.personal-tools>summary{cursor:pointer;list-style:none;padding:6px 10px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:.875rem}
+.personal-tools[open]>summary{color:var(--text)}
+.data-actions{max-width:330px;border:1px solid var(--line);border-radius:9px;padding:12px;margin-top:6px;background:var(--panel)}
+.data-actions p{color:var(--muted);font-size:.875rem;margin:0 0 10px}
+.data-actions button{margin:0 4px 4px 0}.personal-message{font-size:.875rem;color:var(--gold);margin:0 0 10px}
+.task-personal{margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
+.note-label{display:block;margin:8px 0 4px;font-weight:650;font-size:.875rem;color:var(--text)}
+.task-note{display:block;width:100%;max-width:680px;min-height:60px;resize:vertical;border:1px solid #434353;border-radius:7px;background:var(--bg);color:var(--text);padding:8px;font:inherit}
+.task-note::placeholder{color:var(--muted)}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.board .phase-head h3{color:var(--tone)}
+.board .task summary{grid-template-columns:minmax(0,1fr) 10px;gap:6px}
+.board .task summary::after{grid-column:2;grid-row:1}
+.board .item-meta{grid-column:1;margin-left:3.15rem}
+.board .detail{padding-left:16px}
+.board-empty{padding:12px 16px;color:var(--muted);margin:0}
+@media (max-width:770px){.board{grid-template-columns:1fr}.board .item-meta{margin-left:2.55rem}}
+@media (max-width:510px){.personal-tools{margin-left:0}.workspace-tools>*{max-width:100%}}
+</style>
+</head>
+<body>
+  <a class="skip" href="#roadmap">Перейти к задачам</a>
+  <header class="header">
+    <div class="shell nav">
+      <a class="brand" href="#top"><img src="data:image/png;base64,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" width="36" height="36" alt="">Nora Desktop</a>
+      <nav aria-label="Разделы сайта">
+        <a href="#roadmap">План</a>
+        <a href="#releases">Релизы</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="shell hero" aria-labelledby="page-title">
+      <div class="intro enter">
+        <p class="eyebrow"><span class="pulse"></span> ПРОЕКТ ДЛЯ MAC</p>
+        <h1 id="page-title">Дорожная<br><em>карта Норы.</em></h1>
+        <p class="lede">Что уже вышло, какие функции проходят проверку и что появится дальше.</p>
+        <a class="primary" href="#roadmap">Смотреть задачи</a>
+      </div>
+      <aside class="overview enter" aria-labelledby="progress-title">
+        <div class="overview-heading">
+          <h2 id="progress-title">Состояние карты</h2>
+          <a class="release-chip" href="#releases" id="release-chip">Релизы</a>
+        </div>
+        <strong id="total" class="total">—</strong>
+        <span class="caption">пунктов на карте</span>
+        <div id="progress-bar" class="meter" aria-hidden="true"></div>
+        <div id="legend" class="legend"></div>
+      </aside>
+    </section>
+
+    <section class="shell collaboration" aria-labelledby="collaboration-title">
+      <div class="section-head">
+        <h2 id="collaboration-title">Совместная Нора</h2>
+      </div>
+      <div id="collaboration-cards" class="feature-grid"></div>
+    </section>
+
+    <section class="shell roadmap" id="roadmap" aria-labelledby="roadmap-title">
+      <div class="section-head">
+        <h2 id="roadmap-title">План разработки</h2>
+        <p>Этапы из карты проекта. Сроки ориентировочные.</p>
+      </div>
+      <form id="filters" class="filters" role="search">
+        <label class="search"><span class="search-icon" aria-hidden="true"></span>
+          <span class="sr">Поиск по задачам</span><input id="query" type="search" placeholder="Название, ID или ключевое слово">
+        </label>
+        <label class="select"><span class="sr">Статус</span><select id="status">
+          <option value="">Все статусы</option><option value="planned">В плане</option>
+          <option value="checking">На проверке</option><option value="done">Выпущено</option>
+        </select></label>
+        <label class="select"><span class="sr">Приоритет</span><select id="priority">
+          <option value="">Все приоритеты</option><option value="P0">P0 · критичный</option>
+          <option value="P1">P1 · высокий</option><option value="P2">P2 · обычный</option>
+        </select></label>
+      </form>
+      <div id="phases" class="phases" aria-label="Этапы разработки"></div>
+      <div class="workspace-tools">
+        <div class="segmented" role="group" aria-label="Вид карты">
+          <button id="list-view" type="button" aria-pressed="true">Список</button>
+          <button id="board-view" type="button" aria-pressed="false">Доска</button>
+        </div>
+        <button id="favorites-filter" class="ghost" type="button" aria-pressed="false">Только избранное</button>
+        <details id="personal-tools" class="personal-tools">
+          <summary>Мои данные</summary>
+          <div class="data-actions">
+            <p>Избранное и заметки остаются в этом браузере. Копия JSON переносит их между браузерами.</p>
+            <button id="export-personal" class="ghost" type="button">Скачать копию</button>
+            <button id="import-personal" class="ghost" type="button">Загрузить копию</button>
+            <input id="personal-file" type="file" accept="application/json,.json" hidden>
+          </div>
+        </details>
+      </div>
+      <p id="counts" class="counts" role="status"></p>
+      <p id="personal-message" class="personal-message" role="status" hidden></p>
+      <div id="roadmap-list"></div>
+      <noscript><p>Включите JavaScript, чтобы открыть список задач и фильтры.</p></noscript>
+    </section>
+
+    <section class="shell releases" id="releases" aria-labelledby="release-title">
+      <div class="section-head"><h2 id="release-title">Последние релизы</h2></div>
+      <div id="release-list" class="release-list"></div>
+      <details class="history"><summary>Что ещё уже сделано</summary><ul id="history-list"></ul></details>
+    </section>
+  </main>
+
+  <footer class="shell footer"><span>Nora Desktop</span><a href="#top">В начало</a></footer>
+<script>
+window.NORA_ROADMAP = {"version": "0.6.34", "phases": [["now", "Сейчас"], ["soon", "Скоро"], ["later", "Позже"], ["engineering", "Развитие"], ["privacy", "Приватность"], ["access", "Доступность"]], "items": [{"id": "N3", "phase": "now", "category": "Сейчас", "title": "CI для Nora Desktop", "description": "CI для Desktop на macOS-раннере: сборка, все наборы Tests/, проверка раскладки, тесты шлюза. Задание macOS добавлено. Developer Preview уже требует полный локальный прогон перед выпуском. Первый удалённый прогон и обязательный статус ждут подключения GitHub-репозитория.", "status": "checking", "priority": "P0", "version": null, "extra": ["M", "P0", "Красный CI блокирует выпуск; отчёт содержит сборку, тесты и раскладку"]}, {"id": "N4", "phase": "now", "category": "Сейчас", "title": "Проверка на реальных Mac", "description": "Профилирование на живом Mac: чат, редактор аватара, сон и пробуждение, полноэкранный режим, два дисплея, Intel. В прошлых сессиях Instruments не запускался.", "status": "checking", "priority": "P0", "version": null, "extra": ["M", "P0", "Доступ к Mac с графической сессией", "Замеры памяти, запуска, прокрутки и CPU при записи записаны в Roadmap; утечки найдены и заведены или подтверждено их отсутствие"]}, {"id": "F1", "phase": "soon", "category": "Голос и ассистент", "title": "Кнопка и Esc реализованы", "description": "Кнопка и Esc реализованы в 0.6.17. Самотест покрывает отмену в «Ассистенте» и следующий запрос. Остаётся проверить задержку на реальном звуке.", "status": "checking", "priority": "P1", "version": "0.6.17", "extra": ["M", "P1", "NoraVoice", "Остановка меньше 0,5 с, голоса не накладываются, следующий запрос работает"]}, {"id": "F2", "phase": "soon", "category": "Голос и ассистент", "title": "Диктовка в активное приложение с предпросмотром и подтверждением", "description": "Диктовка в активное приложение с предпросмотром и подтверждением. Нора становится инструментом набора, а не только чатом.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "Разрешение «Универсальный доступ», ModernSpeech", "Текст вставляется в курсор после подтверждения, отменяется, разрешение объяснено в интерфейсе"]}, {"id": "F4", "phase": "soon", "category": "Голос и ассистент", "title": "Выбор языка распознавания и ответа (RU/EN), загрузка модели с прогрессом", "description": "Выбор языка распознавания и ответа (RU/EN), загрузка модели с прогрессом.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "ModernSpeech, WhisperSpeech", "Переключение работает, смешанная фраза распознаётся, загрузка отменяется"]}, {"id": "F5", "phase": "soon", "category": "Голос и ассистент", "title": "Режим встречи", "description": "Режим встречи: локальная запись, расшифровка, конспект и задачи в заметки.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "Whisper, LLM, экспорт", "Запись и текст остаются локально, конспект сохраняется в заметку, облако только по согласию"]}, {"id": "F6", "phase": "soon", "category": "Голос и ассистент", "title": "Проактивные карточки", "description": "Проактивные карточки: утро, вечер, дедлайны, погода. Не чаще заданного и с уважением к тихим часам.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "ScheduledDigest", "Включаются, откладываются и отключаются; в тихий режим не приходят"]}, {"id": "F34", "phase": "soon", "category": "Голос и ассистент", "title": "Словарь имён и терминов добавлен", "description": "Словарь имён и терминов добавлен в 0.6.25. Редактор, сохранение списка и передача подсказок реализованы. В локальном Whisper подсказки исправили «Каллипсо» и «Эвтерпе» на синтетической записи.", "status": "checking", "priority": "P1", "version": "0.6.25", "extra": ["M", "P1", "ModernSpeech, Monitor, WhisperSpeech", "Остался живой прогон обоих движков Apple с русским распознаванием."]}, {"id": "F8", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Единая палитра поиска", "description": "Единая палитра в 0.6.30: приложения, файлы по имени, разделы и добавленные команды. Фильтры доступны мышью и с клавиатуры.", "status": "done", "priority": "P1", "version": "0.6.30", "extra": ["M", "P1", "F7, поиск", "Разделы появляются сразу, файлы ищутся в фоне. Полнотекстовый поиск по выбранным папкам остаётся в F12."]}, {"id": "F9", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Журнал действий", "description": "Журнал действий в 0.6.31. Поиск по недавним записям, отдельный список закреплённых и повтор команд открытия.", "status": "done", "priority": "P2", "version": "0.6.31", "extra": ["M", "P2", "ActionJournal, Monitor, DayStory", "Закреплённые переживают перезапуск и вытеснение записи из истории. Повтор из журнала или по имени голосом и текстом."]}, {"id": "F39", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Горячие клавиши разделов", "description": "Прямые сочетания разделов в 0.6.33. Меню «Разделы» и быстрые действия для чата, заметок, заметки дня и журнала.", "status": "done", "priority": "P1", "version": "0.6.33", "extra": ["S", "P1", "WorkspaceNavigation, ShortcutCatalog", "Сочетания зависят от ID раздела, видны в справочнике и проверяются на дубли."]}, {"id": "F10", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Личные текстовые шаблоны с подстановкой даты и буфера обмена", "description": "Личные текстовые шаблоны с подстановкой даты и буфера обмена.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "F2", "Вставка по имени из поиска и голосом, подстановки работают, шаблон редактируется"]}, {"id": "F11", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "История буфера обмена", "description": "История буфера обмена. Выключена по умолчанию, исключения для приложений, срок хранения.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Приватность", "Включается вручную, очищается одной кнопкой, пароли и исключённые приложения не попадают"]}, {"id": "F12", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Поиск по содержимому файлов", "description": "Полнотекстовый поиск по выбранным папкам, а не только по недавним файлам.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Spotlight mdfind", "Область задаётся, поиск по имени и содержимому, результат открывается"]}, {"id": "F14", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Предпросмотр сценариев", "description": "Предпросмотр сценария в 0.6.34. Кнопка, голос и текст в «Ассистенте» открывают список шагов.", "status": "done", "priority": "P2", "version": "0.6.34", "extra": ["M", "P2", "Scenarios", "Сценарий на Mac запускается после подтверждения. Нора показывает недоступные шаги и повторяет проверку при запуске."]}, {"id": "F15", "phase": "soon", "category": "Поиск, запуск, быстрые действия", "title": "Встроенная справка", "description": "Встроенная справка: первые шаги, разрешения, что делает каждая настройка.", "status": "planned", "priority": "P2", "version": null, "extra": ["S", "P2", "Открывается из настроек и пустых состояний, ссылки на разделы рабочие"]}, {"id": "F18", "phase": "soon", "category": "Чат, заметки, память", "title": "Правка и ветвление ответа, закрепление сообщений в диалоге", "description": "Правка и ветвление ответа, закрепление сообщений в диалоге.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Архив чата", "Ветка не теряет исходный ответ, закреплённое видно сверху"]}, {"id": "F20", "phase": "soon", "category": "Чат, заметки, память", "title": "Автосводка длинного диалога в память с подтверждением", "description": "Автосводка длинного диалога в память с подтверждением.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "F19", "Сводка предлагается после N реплик, применяется только по кнопке"]}, {"id": "F38", "phase": "soon", "category": "Чат, заметки, память", "title": "Ревизия вкладки ассистент", "description": "Ревизия вкладки ассистент: пять состояний (пусто, нет ключа, нет сети, ошибка модели, ожидание) с одним понятным действием и без тупиков.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "AssistantScreen", "Чек-лист состояний пройден; в каждом есть действие; тексты не обещают лишнего"]}, {"id": "F22", "phase": "soon", "category": "Планирование и быт", "title": "Календарь Apple", "description": "Календарь Apple через EventKit: чтение и запись выбранных календарей.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "Разрешение на календарь", "Двусторонняя работа без дублей, конфликт показывается человеку"]}, {"id": "F24", "phase": "soon", "category": "Планирование и быт", "title": "Повторяющиеся дела, приоритеты и проекты", "description": "Повторяющиеся дела, приоритеты и проекты.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Дела", "Повтор и приоритет видны в списке и в напоминании"]}, {"id": "F25", "phase": "soon", "category": "Планирование и быт", "title": "Погода", "description": "Погода: почасовая, предупреждения, виджет.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Провайдер погоды", "Прогноз на день и час, предупреждение приходит один раз"]}, {"id": "F26", "phase": "soon", "category": "Планирование и быт", "title": "Новости", "description": "Новости: темы, чтение вслух, офлайн-кэш.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "NewsScreen", "Фильтр по темам, озвучка, чтение без сети"]}, {"id": "F27", "phase": "soon", "category": "Планирование и быт", "title": "Конвертер", "description": "Конвертер: курсы валют с датой обновления и ручным курсом.", "status": "planned", "priority": "P2", "version": null, "extra": ["S", "P2", "Видно, откуда курс и когда обновлён"]}, {"id": "F28", "phase": "soon", "category": "Интеграции и система", "title": "Shortcuts и App Intents", "description": "Shortcuts и App Intents: быстрый вызов, «заметку», «напомни», «включи музыку» из Siri и автоматизаций.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "Новый код, разрешения", "Пять действий доступны в Shortcuts и работают из Siri и по хоткею"]}, {"id": "F29", "phase": "soon", "category": "Интеграции и система", "title": "Мастер домашнего шлюза", "description": "Мастер домашнего шлюза: HTTPS, токен, проверка связи, Wake-on-LAN, один бот в одном режиме.", "status": "planned", "priority": "P1", "version": null, "extra": ["M", "P1", "Tools/nora_gateway", "Мастер доводит до рабочего Mini App и показывает диагностику"]}, {"id": "F30", "phase": "soon", "category": "Интеграции и система", "title": "Home Assistant и MQTT", "description": "Home Assistant и MQTT: статусы и сцены голосом.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "MqttClient", "Подключение к брокеру, выбор сущностей, «включи свет» работает"]}, {"id": "F31", "phase": "soon", "category": "Интеграции и система", "title": "Виджет", "description": "Виджет: настройка размера и содержимого, интерактивные кнопки на новых macOS.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "WidgetKit", "Виджет настраивается и обновляется без перезапуска"]}, {"id": "F32", "phase": "soon", "category": "Интеграции и система", "title": "Строка меню", "description": "Строка меню: микрофон, таймер, статус модели.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Состояние видно без открытия окна, действия работают"]}, {"id": "F33", "phase": "soon", "category": "Интеграции и система", "title": "Единый центр уведомлений", "description": "Единый центр уведомлений: напоминания, будильники, дайджест, действия «отложить» и «готово».", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Ни одно уведомление не дублируется, действия работают"]}, {"id": "L1", "phase": "later", "category": "Позже", "title": "Плагины и каталог расширений", "description": "Плагины и каталог расширений: манифест, права, песочница, подпись, установка и удаление. Сейчас «Расширения» — только встроенные разделы.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "S3, нотаризация", "Сторонний плагин ставится, просит права, без разрешения не читает файлы, удаляется без следов"]}, {"id": "L2", "phase": "later", "category": "Позже", "title": "Сценарии 2.0", "description": "Сценарии 2.0: визуальный редактор, условия, переменные, расписание, обмен сценарием.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "F14", "Сценарий с условием и переменной собирается без кода и экспортируется файлом"]}, {"id": "L3", "phase": "later", "category": "Позже", "title": "Синхронизация настроек с шифрованием и разрешением конфликтов", "description": "Синхронизация настроек с шифрованием и разрешением конфликтов. Сейчас в iCloud лежит открытый plist.", "status": "planned", "priority": "P1", "version": null, "extra": ["M", "P1", "S7", "Копия шифруется, конфликт двух Mac показывается, откат возможен"]}, {"id": "L4", "phase": "later", "category": "Позже", "title": "Офлайн-режим", "description": "Офлайн-режим: локальная модель по умолчанию, офлайн-поиск, очередь запросов.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "Ollama", "Без сети работают чат, поиск и заметки; облачные запросы ждут или отклоняются явно"]}, {"id": "L5", "phase": "later", "category": "Позже", "title": "Мобильный компаньон", "description": "Мобильный компаньон: нативное приложение или Mini App 2.0 с общим шлюзом.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "F29", "Телефон видит заметки и напоминания, действия подтверждаются на Mac"]}, {"id": "L6", "phase": "later", "category": "Позже", "title": "Windows-клиент до паритета с macOS", "description": "Windows-клиент до паритета с macOS: общий дизайн и перенос данных. Сейчас это отдельный код.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "Экспорт", "Один и тот же набор экранов и данных на обеих платформах"]}, {"id": "L7", "phase": "later", "category": "Позже", "title": "Домашний сервер Нора", "description": "Домашний сервер Нора: общая память и присутствие с десктопом.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "Протокол обмена", "Факт, запомненный на Mac, доступен серверу и наоборот, с изоляцией профилей"]}, {"id": "L8", "phase": "later", "category": "Позже", "title": "Каталог аватаров и тем с обменом", "description": "Каталог аватаров и тем с обменом: образ, фразы, оформление одним файлом.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "ThemeShare", "Образ импортируется и проверяется до применения"]}, {"id": "L9", "phase": "later", "category": "Позже", "title": "Несколько профилей на одном Mac", "description": "Несколько профилей на одном Mac: личные данные, память и чаты раздельно.", "status": "planned", "priority": "P2", "version": null, "extra": ["M", "P2", "Шифрование", "Переключение профиля не показывает чужие данные"]}, {"id": "L10", "phase": "later", "category": "Позже", "title": "Понимание экрана", "description": "Понимание экрана: «что на экране», помощь с открытым документом. Только по явному вызову.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "Vision, согласие", "Снимок делается по команде, не хранится без согласия"]}, {"id": "L11", "phase": "later", "category": "Позже", "title": "Канал обновлений", "description": "Канал обновлений: нотаризованная сборка, бета-канал, откат на предыдущую версию.", "status": "planned", "priority": "P1", "version": null, "extra": ["M", "P1", "Apple Developer ID", "Обновление проходит нотаризацию, бета отделяется, откат возвращает рабочую версию"]}, {"id": "L12", "phase": "later", "category": "Позже", "title": "Общий календарь", "description": "Общий календарь. Владельцы приглашают пользователей, участники видят изменения и могут добавлять или менять события в пределах своих прав.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "Аккаунты, приглашения, синхронизация, F22 для обмена с Apple Calendar", "Два аккаунта редактируют один календарь на разных устройствах. При отзыве доступа пользователь больше не получает общие события."]}, {"id": "L13", "phase": "later", "category": "Позже", "title": "Совместные заметки", "description": "Совместные заметки. Владелец делится отдельной заметкой с правом просмотра или редактирования.", "status": "planned", "priority": "P1", "version": null, "extra": ["L", "P1", "Аккаунты, права доступа, синхронизация NoteLibrary", "Заметку видно только приглашённым. Одновременные правки не теряются, доступ можно отозвать."]}, {"id": "L14", "phase": "later", "category": "Позже", "title": "Совместные покупки", "description": "Совместные покупки в духе Listonic. Реализованы списки, приглашения, количество, категории, отзыв доступа и очередь правок. Mac открывает покупки через Telegram.", "status": "checking", "priority": "P1", "version": null, "extra": ["M", "P1", "Telegram, публичный HTTPS и база шлюза", "Серверные тесты двух аккаунтов прошли. Осталась проверка развёрнутого шлюза в Telegram на телефоне и Mac, включая отключение сети."]}, {"id": "L15", "phase": "later", "category": "Позже", "title": "Банковская интеграция", "description": "Банковская интеграция. После выбора страны и банка показать баланс и операции через доступный официальный интерфейс с согласия владельца.", "status": "planned", "priority": "P2", "version": null, "extra": ["L", "P2", "Поддерживаемый банк и способ подключения, хранение разрешений", "Первая версия только читает данные. Доступ можно отключить. Банковские данные хранятся отдельно от общих календарей, заметок и покупок."]}, {"id": "T1", "phase": "engineering", "category": "Развитие", "title": "Разделить Monitor.swift (6,5 тыс", "description": "Разделить Monitor.swift (6,5 тыс. строк) на сервисы: чат, голос, музыка, планирование, интеграции. Сейчас любая правка задевает всё.", "status": "planned", "priority": null, "version": null, "extra": ["Высокий: поведение и порядок инициализации", "L"]}, {"id": "T2", "phase": "engineering", "category": "Развитие", "title": "Разделить main.swift (4,6 тыс", "description": "Разделить main.swift (4,6 тыс. строк): окно, навигация, меню, обновления.", "status": "planned", "priority": null, "version": null, "extra": ["Средний", "L"]}, {"id": "T3", "phase": "engineering", "category": "Развитие", "title": "Виртуализация истории чата после N7", "description": "Виртуализация истории чата после N7: строки создаются по видимой области.", "status": "planned", "priority": null, "version": null, "extra": ["Средний: прокрутка и поиск", "M"]}, {"id": "T4", "phase": "engineering", "category": "Развитие", "title": "Строгая конкурентность по модулям до Swift 6 mode", "description": "Строгая конкурентность по модулям до Swift 6 mode. Начать с WKDownloadDelegate в NoraStudio.", "status": "planned", "priority": null, "version": null, "extra": ["Высокий при глобальном включении", "L"]}, {"id": "T5", "phase": "engineering", "category": "Развитие", "title": "Скриншотные регрессии", "description": "Скриншотные регрессии: эталонные PNG ключевых экранов в двух темах и diff в CI.", "status": "planned", "priority": null, "version": null, "extra": ["Средний: шум от системных шрифтов", "M"]}, {"id": "T6", "phase": "engineering", "category": "Развитие", "title": "Сетевой слой", "description": "Сетевой слой: тесты провайдеров через URLProtocol — таймауты, отмена, частичный SSE, пустой ответ.", "status": "planned", "priority": null, "version": null, "extra": ["Низкий", "M"]}, {"id": "T7", "phase": "engineering", "category": "Развитие", "title": "Покрытие тестами новых модулей", "description": "Покрытие тестами новых модулей: экспорт, поиск, уведомления, плагины.", "status": "planned", "priority": null, "version": null, "extra": ["Низкий", "M"]}, {"id": "T8", "phase": "engineering", "category": "Развитие", "title": "Локальный журнал диагностики с экспортом без секретов и персональных данных", "description": "Локальный журнал диагностики с экспортом без секретов и персональных данных.", "status": "planned", "priority": null, "version": null, "extra": ["Низкий", "S"]}, {"id": "T9", "phase": "engineering", "category": "Развитие", "title": "Политика зависимостей", "description": "Политика зависимостей: фиксация версий, проверка версии Sparkle и модели Whisper, отказ от неиспользуемого.", "status": "planned", "priority": null, "version": null, "extra": ["Средний", "S"]}, {"id": "T10", "phase": "engineering", "category": "Развитие", "title": "Удалить старый движок распознавания после полной миграции", "description": "Удалить старый движок распознавания после полной миграции.", "status": "planned", "priority": null, "version": null, "extra": ["Средний: поведение на старых macOS", "M"]}, {"id": "T11", "phase": "engineering", "category": "Развитие", "title": "Бюджет запуска и памяти", "description": "Бюджет запуска и памяти: замер на каждом релизе, порог в CI.", "status": "planned", "priority": null, "version": null, "extra": ["Низкий", "S"]}, {"id": "T12", "phase": "engineering", "category": "Развитие", "title": "Полная ревизия документации после следующего аудита", "description": "Полная ревизия документации после следующего аудита: шапки и статусы сверены с 0.6.8, но README и исторические отчёты ещё описывают 0.6.0–0.6.1.", "status": "planned", "priority": null, "version": null, "extra": ["Низкий: доверие к докам", "S"]}, {"id": "S1", "phase": "privacy", "category": "Приватность", "title": "Перенести секреты из ~/.nora/secrets.json в связку ключей", "description": "Перенести секреты из ~/.nora/secrets.json в связку ключей. Сейчас файл 0600, а KeychainStore — историческое имя; старые записи из Keychain читаются как резерв.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Миграция обратима, чтение проверяется до удаления файла, при сбое остаётся рабочая копия"]}, {"id": "S2", "phase": "privacy", "category": "Приватность", "title": "Шифрование чувствительных данных на диске", "description": "Шифрование чувствительных данных на диске: чаты, заметки, память. По желанию, ключ в связке.", "status": "planned", "priority": "P2", "version": null, "extra": ["P2", "Включение и выключение без потери данных, миграция проверена"]}, {"id": "S3", "phase": "privacy", "category": "Приватность", "title": "Модель прав для плагинов", "description": "Модель прав для плагинов: файлы, сеть, буфер, уведомления.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Плагин без разрешения не получает доступ, отзыв права работает сразу"]}, {"id": "S4", "phase": "privacy", "category": "Приватность", "title": "Защита от подсказок в чужом тексте", "description": "Защита от подсказок в чужом тексте: новости, веб, документы не могут вызывать действия.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Внешний текст помечен, команды из него не исполняются, есть тест"]}, {"id": "S5", "phase": "privacy", "category": "Приватность", "title": "Журнал действий и подтверждения для опасных операций", "description": "Журнал действий и подтверждения для опасных операций: файлы, Telegram, терминал.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Каждое опасное действие оставляет запись и требует подтверждения"]}, {"id": "S6", "phase": "privacy", "category": "Приватность", "title": "Политика голоса", "description": "Политика голоса: распознавание на устройстве по умолчанию, облако по согласию, срок хранения и удаление.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Настройка объясняет, куда уходит звук; запись удаляется по кнопке"]}, {"id": "S7", "phase": "privacy", "category": "Приватность", "title": "Шифрование копий настроек и бэкапов в iCloud", "description": "Шифрование копий настроек и бэкапов в iCloud.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Копия читается только на доверенном Mac, пароль не хранится в открытом виде"]}, {"id": "S8", "phase": "privacy", "category": "Приватность", "title": "Откат обновления", "description": "Откат обновления: сохранить предыдущую версию и вернуть её одной командой.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Неудачное обновление откатывается без потери данных"]}, {"id": "S9", "phase": "privacy", "category": "Приватность", "title": "Ограничение адресов для ключей", "description": "Ограничение адресов для ключей: ключ уходит только на адрес своего API.", "status": "planned", "priority": "P2", "version": null, "extra": ["P2", "Запрос на чужой хост блокируется, правило проверяется тестом"]}, {"id": "S10", "phase": "privacy", "category": "Приватность", "title": "Аудит entitlements и сторонних зависимостей перед каждым крупным релизом", "description": "Аудит entitlements и сторонних зависимостей перед каждым крупным релизом.", "status": "planned", "priority": "P2", "version": null, "extra": ["P2", "Список прав и версий приложен к выпуску"]}, {"id": "D1", "phase": "access", "category": "Доступность", "title": "Полный прогон VoiceOver по 24 экранам", "description": "Полный прогон VoiceOver по 24 экранам: порядок фокуса, названия, состояния, озвучка ответа. Там же — 30-минутный стресс микрофона после N2.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Отчёт по экранам, критичные замечания закрыты, стресс без падений и рассинхрона"]}, {"id": "D2", "phase": "access", "category": "Доступность", "title": "Клавиатура", "description": "Клавиатура: каждое действие достижимо, шпаргалка сочетаний.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Прогон только с клавиатуры без мыши, список сочетаний в справке"]}, {"id": "D3", "phase": "access", "category": "Доступность", "title": "«Уменьшить движение», «Повысить контраст», крупный текст", "description": "«Уменьшить движение», «Повысить контраст», крупный текст: проверка всех экранов.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "В обоих видах проверены 24 экрана при 823 × 620 pt с непрозрачными панелями и масштабом кнопок 130 %. Остаётся одновременный прогон с системными настройками"]}, {"id": "D4", "phase": "access", "category": "Доступность", "title": "44 × 44 в классическом виде", "description": "44 × 44 в классическом виде: 240 рамок меньше нормы.", "status": "planned", "priority": "P2", "version": null, "extra": ["P2", "Число снижено и зафиксировано в отчёте, остаток объяснён"]}, {"id": "D5", "phase": "access", "category": "Доступность", "title": "Локализация на String Catalog вместо подмены текста в рантайме", "description": "Локализация на String Catalog вместо подмены текста в рантайме. Сейчас Localizer обходит окна и меняет подписи по таблице.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "RU/EN строки в каталоге, тест на пропущенные ключи, вёрстка не зависит от длины строки"]}, {"id": "D6", "phase": "access", "category": "Доступность", "title": "Английский до 100 % и правила множественного числа", "description": "Английский до 100 % и правила множественного числа.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "Нет непереведённых строк, числа согласуются"]}, {"id": "D7", "phase": "access", "category": "Доступность", "title": "Проверка контраста в CI для основных пар текста и фона", "description": "Проверка контраста в CI для основных пар текста и фона.", "status": "planned", "priority": "P2", "version": null, "extra": ["P2", "Порог WCAG AA проверяется автоматически"]}, {"id": "D8", "phase": "access", "category": "Доступность", "title": "Подписи для иконок и составных контролов", "description": "Подписи для иконок и составных контролов: сейчас 84 места на весь проект.", "status": "planned", "priority": "P1", "version": null, "extra": ["P1", "У каждого интерактивного элемента есть название и роль"]}], "history": ["Перенос всех 23 экранов демо в рабочее приложение (0.6.1).", "Дизайн-система: семантические поверхности и текст, один акцент, общие отступы и скругления, состояния кнопок и полей.", "Материал по возможностям ОС: Liquid Glass на macOS 26+, NSVisualEffectView раньше, непрозрачный режим при отключённом стекле. Deployment target — macOS 12.0.", "Навигация: пять групп, «Избранное», поиск по разделам и настройкам, Cmd+1…5, Cmd+,, кнопка «Назад», история переходов.", "Чат: один пузырь на поток, отмена, сохранение позиции чтения, восстановление статуса прерванного ответа в пределах сессии.", "Ключи: файл создаётся с 0600 и заменяется атомарно, повреждение отличается от отсутствия, ошибка записи не теряет данные.", "Аватар: подготовка кадров и прозрачных PNG в фоне, проверка границ массива.", "Распознавание: однократное завершение по результату и таймауту, повтор Whisper на CPU после сбоя Metal (0.6.6).", "Telegram: отмена удалённой текстовой задачи при сохранении локальной (0.6.6).", "«Не беспокоить» на время: 15/30/60/120 минут, голосом, переживает перезапуск, отдельно от «Фокуса» (0.6.7).", "Доступность, первый шаг: фокус и активация с клавиатуры в истории и списках, подписи AppKit, основные цели 44 pt в новом виде (0.6.4–0.6.5).", "Несколько провайдеров и моделей: Claude, OpenAI, Gemini, DeepSeek, OpenRouter, Groq, Mistral, YandexGPT, Ollama, своё OpenAI-совместимое API.", "Горячие клавиши: быстрый вызов и отдельные действия; поиск разделов и настроек; последние файлы через Spotlight.", "Настройки: копия в Application Support и iCloud, экспорт и импорт, восстановление после потери, App Lock по Touch ID или паролю Mac.", "Обновления: подпись Ed25519, публикация в iCloud, установка из меню, заметки «Что нового» внутри приложения.", "Расширения как каталог встроенных разделов: установка включает экран, удаление стирает его ключи.", "Проверка раскладки: 23 экрана, два вида, две темы, четыре размера содержимого; отдельные Swift-наборы и тесты шлюза.", "N5: длинный заголовок заметки переносится целиком, кнопки «Стиль» и «Формат» стали компактными. Проверка раскладки на 823, 963 и 1163 pt в двух темах — без обрезанного текста и наложений.", "N9: поле поиска в заметках получает 44 pt, внутренняя системная кнопка исключена из проверки целей. Списки «Как в теме», «Обычный» и «Обычные» в настройках оформления тоже доведены до 44 pt; проверка целей — 0. Классический вид остаётся в D4.", "N10: регрессии NoteLibrary, WhisperSpeech, QuietMode и PrivateSecretsFile прошли; отмена Telegram покрыта Tests/TelegramControl/test_remote_context.py.", "N8: статус прерванного ответа осознанно остаётся в сессии и не пишется в архив; причина записана в KNOWN_ISSUES.", "T12, частично: шапки и статусы KNOWN_ISSUES, TECH_DEBT и PROGRESS сверены с 0.6.8. Полная ревизия — после следующего аудита.", "N2: уровень микрофона и решение о смене входа считаются на главном потоке, applyLevel проверяет поток через dispatchPrecondition. Живой 30-минутный стресс не проводился — перенесён в D1.", "N1: самотест Developer Preview инициализирует NSApplication.shared до проверок; прогон в preview-сборке проходит и печатает PASS, аварийного отчёта нет.", "N6: текущий кадр аватара сохраняется в PNG и SVG из окна «Аватар из JSON». SVG передаёт пути, градиенты, обводку, поворот, прозрачность и размытие; покрытие PNG и SVG совпало с точностью до пикселя, проверка в Tests/AvatarCode.", "Telegram relay (Tools/wake_relay): удалённое управление Mac — WoL с проверкой ping, статус, питание и блокировка по SSH, скриншот, /run по белому списку, inline-меню, подтверждения, лимиты и логи; 17 тестов, README и сервисы systemd/launchd.", "N7: большая лента больше не пересобирается целиком. При новом сообщении дописываются только новые реплики, ответ по ходу печати правится на месте (updateLastReply), при ошибке или «Повторить» лента собирается заново. Замеры NORA_CHAT_RENDER_CHECK=1 (200 реплик, демо-история, Mac под нагрузкой ~350% CPU от посторонних процессов): открытие 431 мс один раз, новая реплика 3,6 мс, правка ответа 0,3 мс — раньше каждая правка стоила полной пересборки. Живая прокрутка и Instruments — в N4.", "F17: экспорт текущего разговора и заметки в Markdown и PDF. Вложения копируются рядом с Markdown-файлом, PDF сохраняет форматирование заметки; проверка в Tests/ExportMarkdown.", "0.6.13: в новом интерфейсе основные разделы видны сразу, второстепенные группы раскрываются на месте, чат помнит выбор видимости истории.", "0.6.14: отдельный мониторинг ИИ с расходом токенов, моделями, графиком и доступными лимитами Codex и Claude Code.", "0.6.15: действия чата собраны в меню, показатели Mac на «Обзоре» раскрываются по запросу.", "0.6.16: поиск по горячим клавишам из «Справки» (⌘/). Поиск использует текущее меню приложения и доступен сразу с клавиатуры.", "0.6.17: исправлена загрузка старых диалогов без полей действий и вложений. Самотест проверяет этот формат и восстановление актуальной копии.", "0.6.18: добавлены подсказки ударения для Silero и SpeechKit, паузы между абзацами в Silero и отдельная интонация по типу фразы в системном голосе. Тесты проверяют разметку и обработку текста. Установленная модель Silero v5.6 успешно синтезировала пробный WAV. Прослушивание разных голосов и живой запрос в SpeechKit остаются ручной проверкой.", "0.6.18: исправлены разбор числа в команде громкости и передача спецсимволов в поисковом запросе.", "0.6.19, F16. Общий поиск находит текст заметок и архивных сообщений. Результат открывает нужную заметку с выделением или прокручивает чат к сообщению. Самотест AppKit покрывает переходы и исключение удалённых данных.", "F21. Проверены папки, шаблоны и поиск по тегам. Заметка «Встреча» сохранила структуру и папку после чтения с диска. Тег #встречи находится общим поиском.", "0.6.20, F3. «Голосовые команды» открываются из «Ассистента» и настроек голоса. Поиск работает по тексту фразы и категории. Все 17 примеров проверяются тем же разбором, которым пользуется Нора.", "0.6.21, F23. Напоминания принимают относительные сроки, даты и еженедельный повтор на русском языке. Нора показывает текст и срок до подтверждения. Повторяющаяся запись сохраняет расписание и после срабатывания переносится на следующую дату.", "0.6.22, F19. «Память» экспортирует личные записи в JSON и предлагает объединить дубли или оставить все записи. Повреждённые исходные данные сохраняются отдельной копией при восстановлении. Навыки хранятся отдельно.", "0.6.23, F37. Текст, пути выбранных файлов и модель хранятся по ID разговора. Новый разговор имеет отдельный черновик. Поздно выбранный файл попадает в исходный разговор. Тесты покрывают загрузку с диска, смену чата и очистку после отправки.", "0.6.24, F36. Микрофон композера вставляет финальную фразу как черновик. Повторная запись заменяет надиктованную часть, а Esc и смена чата отменяют распознавание. Автотесты проверяют отсутствие автоматической отправки, повтор и отмену. Живой микрофон остаётся в ручном прогоне N4.", "0.6.26, F35. Оба микрофонных пути отличают фон от речи перед автоостановкой. Десять WAV проходят тест пауз и тихой речи в Tests/SpeechInput. Для девяти записей с речью число ошибок Whisper осталось прежним. Старый распознаватель ждёт финал при ручной остановке. Для живого микрофона остаётся ручная проверка N4.", "0.6.27, F13. Кнопка и команда «Открой заметку дня» используют одну запись на местную дату. При создании доступен шаблон, повторное открытие сохраняет текст и оформление. Проверены переход через полночь, перезапуск и открытие из «Ассистента».", "0.6.29, F7. Именованные ярлыки для файлов, папок и ссылок добавляются и редактируются в «Командах». Ярлык открывается из поиска или голосом. Тесты проверяют повторное чтение, переименование файла, правку и удаление. Security-scoped закладки требуют прогона в среде с соответствующим разрешением."], "releases": [{"version": "0.6.34", "changes": ["Кнопка «Предпросмотр» в «Сценариях» показывает порядок шагов и адреса файлов, приложений и сайтов. Запуск начинается после нажатия «Запустить».", "Если ресурс пропал или команда требует подключения к ИИ, Нора выделяет этот шаг. Перед запуском Нора проверяет ресурсы ещё раз.", "Голосовая команда и ввод названия сценария в «Ассистенте» открывают тот же предпросмотр."]}, {"version": "0.6.33", "changes": ["Плеер запоминает выбор между Genius и синхронными строками. При наличии временных меток строки плавно сменяются по позиции трека. После автоматического перехода обновляются текст, заголовок и обложка.", "Кнопка перехода к тексту в Яндекс Музыке убрана. Переключатель режима и кнопка закрытия расположены ниже системного заголовка окна.", "Убрана повторная кнопка сворачивания боковой панели в верхней полосе. Крупный текст теперь используется по всему приложению.", "В оформление добавлены насыщенные цвета для виджетов, значков боковой панели и иконки Норы. Исправлен значок добавления приложения в сценариях.", "Добавлены прямые сочетания для разделов. ⌥⌘I открывает «Устройство», ⌘K — поиск, ⌘N — новый чат, ⇧⌘N — новую заметку. Полный список открывается через ⌘/."]}, {"version": "0.6.31", "changes": ["«Команды → Журнал действий» показывает недавние действия и находит их по тексту.", "Можно повторно открыть приложение, папку, файл, сайт или ярлык из журнала. Чтобы запускать действие по имени, нажмите «Закрепить» и введите название.", "Скажите или напишите «Повтори команду Рабочий проект». Закреплённые команды сохраняются после перезапуска и доступны в отдельной вкладке журнала."]}, {"version": "0.6.30", "changes": ["Поиск Норы открывается через ⌘F. В нём можно найти приложения, файлы по имени, разделы, добавленные команды и ярлыки. Во вкладке «Все» также ищутся заметки и архив чатов.", "Tab и Shift-Tab меняют категорию. Стрелки выбирают результат, Enter открывает его, Esc закрывает поиск.", "Поиск файлов проверяет до 8 000 записей в домашней папке, начиная с ближайших папок и пропуская скрытые и служебные каталоги."]}, {"version": "0.6.29", "changes": ["В «Команды → Ярлыки» можно сохранить под своим именем файл, папку или ссылку.", "Найдите ярлык через поиск Норы или скажите «Открой ярлык Рабочий проект». Закладки macOS помогают находить файлы после переименования.", "Бот открывает общие покупки командой /shared_shopping. Личный список владельца по-прежнему доступен через /shopping."]}, {"version": "0.6.28", "changes": ["В «Покупках» появилась кнопка «Общие списки». На Mac и телефоне списки открываются через Telegram на обновлённом шлюзе Норы.", "Общие покупки поддерживают приглашения, несколько списков, категории и количества. Изменения, сделанные без сети, отправляются после восстановления связи.", "Экран «Команды» снимает подписку на каталог при закрытии."]}]};
+</script>
+<script>
+"use strict";
+
+const data = window.NORA_ROADMAP;
+const states = { planned: "В плане", checking: "На проверке", done: "Выпущено" };
+const timing = { now: "1–2 недели", soon: "1–3 месяца", later: "3–12 месяцев" };
+const collaboration = {
+  L12: "Общие события с приглашениями и правами доступа.",
+  L13: "Заметки, которыми можно делиться для просмотра и правок.",
+  L14: "Общие списки, приглашения и правки с телефона.",
+};
+const get = (id) => document.getElementById(id);
+const query = get("query");
+const status = get("status");
+const priority = get("priority");
+const phaseButtons = new Map();
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let phase = "";
+const tasks = new Map(data.items.map((item) => [item.id, item]));
+const personalKey = "nora-roadmap-personal-v1";
+const noteLimit = 1200;
+let personal = { favorites: [], notes: {}, view: "list" };
+let favoritesOnly = false;
+
+function readPersonal(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid data");
+  if (!Array.isArray(value.favorites) || !value.notes || typeof value.notes !== "object" || Array.isArray(value.notes)) {
+    throw new Error("Invalid roadmap format");
+  }
+  const favorites = [...new Set(value.favorites.filter((id) => tasks.has(id)))];
+  const notes = Object.fromEntries(Object.entries(value.notes).filter(([id, note]) =>
+    tasks.has(id) && typeof note === "string" && note.trim()
+  ).map(([id, note]) => [id, note.slice(0, noteLimit)]));
+  return { favorites, notes, view: value.view === "board" ? "board" : "list" };
+}
+
+function announce(message) {
+  const field = get("personal-message");
+  field.hidden = false;
+  field.textContent = message;
+}
+
+function savePersonal() {
+  try {
+    localStorage.setItem(personalKey, JSON.stringify(personal));
+    return true;
+  } catch {
+    announce("Браузер не сохраняет данные этой страницы. Скачайте копию через «Мои данные».");
+    return false;
+  }
+}
+
+function node(tag, text = "", className = "") {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function statusLabel(value) {
+  return node("span", states[value], "status " + value);
+}
+
+function normalized(text) {
+  return text.toLocaleLowerCase("ru").replaceAll("ё", "е");
+}
+
+function buildOverview() {
+  get("release-chip").textContent = "v" + data.version;
+  get("total").textContent = data.items.length;
+  for (const key of ["done", "checking", "planned"]) {
+    const count = data.items.filter((item) => item.status === key).length;
+    if (count > 0) {
+      const segment = node("span", "", key);
+      segment.style.flexGrow = count;
+      get("progress-bar").append(segment);
+    }
+    const label = node("div", "", "legend-row " + key);
+    label.append(node("strong", String(count)), node("span", states[key]));
+    get("legend").append(label);
+  }
+  for (const [id, summary] of Object.entries(collaboration)) {
+    const item = data.items.find((entry) => entry.id === id);
+    if (!item) continue;
+    const card = node("a", "", "feature-tile");
+    card.href = "#" + id;
+    const label = statusLabel(item.status);
+    label.classList.add("feature-meta");
+    card.append(label, node("h3", item.title), node("p", summary));
+    get("collaboration-cards").append(card);
+  }
+}
+
+function selectPhase(value) {
+  phase = value;
+  for (const [id, button] of phaseButtons) button.setAttribute("aria-pressed", String(id === value));
+}
+
+function makePhaseButtons() {
+  for (const [id, title] of [["", "Все этапы"], ...data.phases]) {
+    const button = node("button", title);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      selectPhase(id);
+      render();
+    });
+    phaseButtons.set(id, button);
+    get("phases").append(button);
+  }
+  selectPhase("");
+}
+
+function buildItem(item) {
+  const card = node("details", "", "task");
+  card.id = item.id;
+  const summary = node("summary");
+  const name = node("span", "", "item-title");
+  name.append(node("span", item.id, "item-id"), node("span", item.title));
+  const meta = node("span", "", "item-meta");
+  if (item.priority) meta.append(node("span", item.priority, "priority"));
+  meta.append(statusLabel(item.status));
+  summary.append(name, meta);
+  const detail = node("div", "", "detail");
+  detail.append(node("p", item.description));
+  const info = [item.category];
+  if (item.version) info.push("Версия " + item.version);
+  if (item.priority) info.push("Приоритет " + item.priority);
+  detail.append(node("small", info.join(" · ")));
+  const facts = item.extra.filter((value) => !/^(?:P[0-2]|S|M|L)$/.test(value));
+  if (facts.length) {
+    const list = node("ul", "", "facts");
+    for (const fact of facts) list.append(node("li", fact));
+    detail.append(list);
+  }
+  const personalPanel = node("div", "", "task-personal");
+  const pin = node("button", "", "ghost");
+  pin.type = "button";
+  function updatePin() {
+    const pinned = personal.favorites.includes(item.id);
+    pin.setAttribute("aria-pressed", String(pinned));
+    pin.textContent = pinned ? "★ В избранном" : "☆ В избранное";
+  }
+  pin.addEventListener("click", () => {
+    const pinned = personal.favorites.includes(item.id);
+    personal.favorites = pinned ? personal.favorites.filter((id) => id !== item.id) : [...personal.favorites, item.id];
+    savePersonal();
+    updatePin();
+    updateFavoritesFilter();
+    if (favoritesOnly && pinned) {
+      render();
+      get("favorites-filter").focus();
+    }
+  });
+  updatePin();
+  personalPanel.append(pin);
+
+  const label = node("label", "Личная заметка", "note-label");
+  const note = node("textarea", "", "task-note");
+  note.id = "note-" + item.id;
+  note.placeholder = "Запишите идею или следующий шаг";
+  note.maxLength = noteLimit;
+  note.rows = 2;
+  note.value = personal.notes[item.id] ?? "";
+  label.htmlFor = note.id;
+  note.addEventListener("input", () => {
+    if (note.value.trim()) personal.notes[item.id] = note.value;
+    else delete personal.notes[item.id];
+    savePersonal();
+  });
+  personalPanel.append(label, note);
+  detail.append(personalPanel);
+
+  summary.addEventListener("pointerup", () => {
+    if (card.open || reducedMotion.matches || !detail.animate) return;
+    requestAnimationFrame(() => {
+      if (!card.open) return;
+      detail.animate(
+        [{ opacity: .45, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }],
+        { duration: 150, easing: "cubic-bezier(.23,1,.32,1)" },
+      );
+    });
+  });
+  card.append(summary, detail);
+  return card;
+}
+
+function render() {
+  const words = normalized(query.value).trim().split(/\s+/).filter(Boolean);
+  const list = get("roadmap-list");
+  const open = new Set(Array.from(list.querySelectorAll("details[open]"), (item) => item.id));
+  const results = data.items.filter((item) => {
+    if (favoritesOnly && !personal.favorites.includes(item.id)) return false;
+    if (phase && item.phase !== phase) return false;
+    if (status.value && item.status !== status.value) return false;
+    if (priority.value && item.priority !== priority.value) return false;
+    const content = normalized([item.id, item.title, item.category, item.description, personal.notes[item.id] ?? "", ...item.extra].join(" "));
+    return words.every((word) => content.includes(word));
+  });
+  get("counts").textContent = "Найдено: " + results.length + " из " + data.items.length;
+  list.replaceChildren();
+  const board = personal.view === "board";
+  list.classList.toggle("board", board && results.length > 0);
+  const columns = board ? Object.entries(states) : data.phases;
+  for (const [id, title] of columns) {
+    const group = results.filter((item) => (board ? item.status : item.phase) === id);
+    if (!group.length && (!board || !results.length)) continue;
+    const section = node("section", "", "phase-group" + (board ? " " + id : ""));
+    const heading = node("header", "", "phase-head");
+    const caption = [board ? null : timing[id], String(group.length)].filter(Boolean).join(" · ");
+    heading.append(node("h3", title), node("span", caption));
+    section.append(heading);
+    for (const item of group) {
+      const card = buildItem(item);
+      card.open = open.has(item.id);
+      section.append(card);
+    }
+    if (!group.length) section.append(node("p", "Здесь пока пусто.", "board-empty"));
+    list.append(section);
+  }
+  if (!results.length) {
+    const empty = node("div", "", "empty");
+    const clear = node("button", "Сбросить фильтры", "ghost");
+    clear.type = "button";
+    clear.addEventListener("click", () => {
+      resetFilters();
+      render();
+      query.focus();
+    });
+    const label = favoritesOnly && !personal.favorites.length ? "В избранном пока нет задач." : "По этому запросу ничего не найдено.";
+    empty.append(node("p", label), clear);
+    list.append(empty);
+  }
+}
+
+function resetFilters() {
+  get("filters").reset();
+  favoritesOnly = false;
+  updateFavoritesFilter();
+  selectPhase("");
+}
+
+function revealTask() {
+  const id = location.hash.slice(1).toUpperCase();
+  if (!data.items.some((item) => item.id === id)) return;
+  let card = get(id);
+  if (!card) {
+    resetFilters();
+    render();
+    card = get(id);
+  }
+  card.open = true;
+  card.querySelector("summary").focus({ preventScroll: true });
+  card.scrollIntoView({ block: "start" });
+}
+
+function updateFavoritesFilter() {
+  const button = get("favorites-filter");
+  button.setAttribute("aria-pressed", String(favoritesOnly));
+  button.textContent = "Только избранное (" + personal.favorites.length + ")";
+}
+
+function updateViewButtons() {
+  get("list-view").setAttribute("aria-pressed", String(personal.view === "list"));
+  get("board-view").setAttribute("aria-pressed", String(personal.view === "board"));
+}
+
+function setupPersonalTools() {
+  try {
+    const saved = localStorage.getItem(personalKey);
+    if (saved) personal = readPersonal(JSON.parse(saved));
+  } catch {
+    announce("Избранное и заметки из браузера недоступны. Можно загрузить копию через «Мои данные».");
+  }
+  updateFavoritesFilter();
+  updateViewButtons();
+
+  for (const mode of ["list", "board"]) {
+    get(mode + "-view").addEventListener("click", () => {
+      if (personal.view === mode) return;
+      personal.view = mode;
+      savePersonal();
+      updateViewButtons();
+      render();
+    });
+  }
+
+  get("favorites-filter").addEventListener("click", () => {
+    favoritesOnly = !favoritesOnly;
+    updateFavoritesFilter();
+    render();
+  });
+
+  get("export-personal").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify({ format: 1, ...personal }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = node("a");
+    link.href = url;
+    link.download = "nora-roadmap-personal.json";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  const input = get("personal-file");
+  get("import-personal").addEventListener("click", () => input.click());
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 512000) throw new Error("File too large");
+      const data = JSON.parse(await file.text());
+      if (data?.format !== 1) throw new Error("Unknown format");
+      const imported = readPersonal(data);
+      personal.favorites = [...new Set([...personal.favorites, ...imported.favorites])];
+      personal.notes = { ...imported.notes, ...personal.notes };
+      if (savePersonal()) announce("Копия загружена. Заметки, которые уже были на карте, сохранены.");
+      updateFavoritesFilter();
+      render();
+    } catch {
+      announce("Не удалось загрузить копию. Выберите JSON, скачанный с этой карты.");
+    }
+  });
+}
+
+function buildReleases() {
+  for (const release of data.releases.slice(0, 6)) {
+    const card = node("article", "", "release");
+    const list = node("ul");
+    for (const change of release.changes) list.append(node("li", change));
+    card.append(node("h3", "Nora Desktop " + release.version), list);
+    get("release-list").append(card);
+  }
+  for (const item of data.history) get("history-list").append(node("li", item));
+}
+
+buildOverview();
+makePhaseButtons();
+setupPersonalTools();
+buildReleases();
+render();
+revealTask();
+query.addEventListener("input", render);
+status.addEventListener("change", render);
+priority.addEventListener("change", render);
+get("filters").addEventListener("submit", (event) => event.preventDefault());
+addEventListener("hashchange", revealTask);
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Плюшевый Тедди · Нора</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#332a41;--muted:#675e75;--accent:#67458f;--line:#e4dee9;--paper:#fbf9fc;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);color:var(--ink)}
+body{margin:0 auto;max-width:1450px;padding:0 clamp(16px,4vw,70px) 28px}
+h1,h2,p{margin:0}
+header,header div,footer,.scene-actions,.stage-bar,.tips,.shortcut{display:flex;align-items:center}
+header,footer,.stage-bar{justify-content:space-between}
+header{padding:24px 0;gap:12px}
+header div{gap:12px}
+header svg{width:44px;height:44px;flex-shrink:0}
+h1{font-size:clamp(23px,2.4vw,37px);line-height:1.04;letter-spacing:-.042em;font-weight:720}
+h2{font-size:19px;letter-spacing:-.02em;margin:19px 0 12px}
+header a{color:var(--accent);font-weight:550;font-size:14px;text-decoration-thickness:1px;text-underline-offset:4px;padding-block:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(304px,25vw,354px);gap:20px;align-items:start}
+.scene{position:sticky;top:16px;min-width:0}
+#stage{isolation:isolate;position:relative;background:linear-gradient(#e4dbef,#cfbfdf);border-radius:26px;overflow:hidden;height:clamp(485px,calc(100svh - 224px),800px)}
+#stage canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+.stage-bar{pointer-events:none;position:absolute;inset:18px 18px auto;gap:10px}
+#state{display:inline-flex;align-items:center;gap:7px;background:#fffcffeb;border-radius:20px;padding:8px 14px;font-size:14px;font-weight:550}
+#state:before{content:"";width:7px;height:7px;background:var(--accent);border-radius:100%}
+#alert:empty{display:none}
+#alert{position:absolute;inset:auto 16px 16px;background:#fff2f3;padding:14px;border-radius:12px}
+aside{background:white;border:1px solid var(--line);border-radius:24px;padding:18px}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{color:inherit;min-height:44px;font:inherit;font-weight:530;font-size:14px;line-height:1.2;padding:8px 6px;border:1px solid var(--line);background:#faf8fc;border-radius:12px;cursor:pointer;transition:background .16s,transform .16s}
+button:hover{background:#eee7f6}
+button:active{transform:scale(.97)}
+button[aria-pressed=true]{color:#502679;background:#ece1fa;border-color:#ad8cd4;box-shadow:inset 0 0 0 1px #ad8cd4}
+button.primary{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;font-size:15px;font-weight:620;min-height:51px;background:var(--accent);color:white;border-color:transparent}
+button.primary:hover{background:#523679}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #522779;outline-offset:3px}
+canvas:focus-visible{outline-offset:-5px}
+#reset{display:flex;align-items:center;justify-content:center;border-color:transparent;background:#fffcffed;width:44px;pointer-events:auto;border-radius:50%}
+#reset:hover{background:white}
+#puff{margin-top:8px;width:100%;background:white}
+#puff:hover{background:#faf6fe}
+details{margin-top:16px;border-top:1px solid var(--line)}
+summary{cursor:pointer;font-size:15px;font-weight:610;padding:14px 0 2px}
+details[open] summary{margin-bottom:12px}
+.tips{gap:18px;flex-wrap:wrap;font-size:14px;color:var(--muted);padding:16px 2px}
+.shortcut{gap:6px}
+kbd{font:600 12px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:white;color:var(--ink);border:1px solid #dad1e2;border-bottom-width:2px;border-radius:6px;padding:1px 6px}
+#guide{margin:16px 0;padding:20px 4px;max-width:77ch}
+#guide h2{margin-top:0}
+#guide p{color:var(--muted);margin-bottom:12px}
+footer{padding:16px 2px 0;border-top:1px solid var(--line);font-size:13px;font-weight:530;color:var(--muted)}
+@media(max-width:850px){.layout{grid-template-columns:1fr;gap:6px}.scene{position:static}header{padding:14px 0}#stage{height:clamp(315px,52svh,570px)}.btns{grid-template-columns:repeat(auto-fit,minmax(124px,1fr))}.tips{padding:12px 0;gap:8px 15px}aside{padding:15px}header div{gap:8px}header svg{width:34px;height:34px}#guide{padding-top:8px}.stage-bar{inset:12px 12px auto}}
+@media(max-width:410px){.tips .shortcut:last-child{display:none}header a{font-size:13px}h1{font-size:20px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script></head>
+<body>
+<header>
+<div>
+<svg aria-hidden="true" viewBox="0 0 48 48" fill="#b17659"><circle cx="10" cy="12" r="8"/><circle cx="38" cy="12" r="8"/><circle cx="10" cy="12" r="5" fill="#edae9b"/><circle cx="38" cy="12" r="5" fill="#edae9b"/><rect x="4" y="7" width="40" height="36" rx="17"/><g fill="#382524"><ellipse cx="15" cy="22" rx="2.8" ry="3.5"/><ellipse cx="33" cy="22" rx="2.8" ry="3.5"/></g><ellipse cx="24" cy="31" rx="10" ry="7.5" fill="#ffe1c9"/><path d="M21 27Q19 27 20 29L23 32Q24 33 25 32L28 29Q29 27 27 27Z" fill="#382524"/></svg>
+<h1>Плюшевый Тедди</h1>
+</div>
+<a href="#guide">Управление</a>
+</header>
+<main>
+<div class="layout">
+<div class="scene">
+<section id="stage" aria-label="Интерактивная 3D-сцена">
+<div class="stage-bar">
+<output id="state" aria-live="polite">Загрузка модели…</output>
+<button id="reset" title="Сбросить сцену" aria-label="Сбросить сцену" disabled><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v6h6M3.3 11a9 9 0 1 1 2.8 7.6"/></svg></button>
+</div>
+<p id="alert" role="alert"></p>
+</section>
+<div class="tips"><span>Перетащи мишку мышью</span><span class="shortcut"><kbd>Shift</kbd> + движение для поворота</span><span class="shortcut"><kbd>Enter</kbd> Погладить</span></div>
+</div>
+<aside aria-label="Управление мишкой">
+<button class="primary" id="find" disabled><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z"/><path d="M16 3v6m-3-3h6" stroke-linecap="round"/></svg>Найти пуфик и заснуть</button>
+<button id="puff" disabled>Показать пуфик</button>
+<h2>Движения</h2><div class="btns" id="main-clips"></div>
+<details><summary>Ещё движения и переходы</summary><div class="btns" id="extra-clips"></div></details>
+</aside>
+</div>
+<section id="guide" tabindex="-1">
+<h2>Как играть с Тедди</h2>
+<p>Щёлкни по мишке или задержи над ним курсор. Потяни его вверх и отпусти. Если под ним окажется пуфик, Тедди сядет на него.</p>
+<p>Чтобы повернуть мишку, перетаскивай его с зажатым Shift или правой кнопкой мыши. Можно выбрать сцену клавишей Tab и нажимать стрелки влево и вправо. Пробел запускает поиск пуфика.</p>
+<p>«Сигарета» и «Бонг» проигрываются до конца. Круглая стрелка в углу сцены в любой момент возвращает начальную позу.</p>
+</section>
+</main>
+<footer><span>Нора · Студия Тедди</span><span>31 клип · 60 кадров/с</span></footer>
+<script type="module" src="./demo.js"></script></body></html>

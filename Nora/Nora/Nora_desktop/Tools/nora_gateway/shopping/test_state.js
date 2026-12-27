@@ -1,0 +1,16 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { projectShopping } = require('./state.js');
+const list = { id: 'home', title: 'Дом', items: [], owner: true, members: [] };
+const add = { action: 'add', list: 'home', item: 'milk', name: 'Молоко', quantity: '2 л', category: 'Молочное' };
+const checked = { action: 'check', list: 'home', item: 'milk', done: true };
+const edited = { action: 'edit', list: 'home', item: 'milk', quantity: '3 л' };
+const savedQueue = JSON.parse(JSON.stringify([add, checked, edited]));
+const projected = projectShopping([list], savedQueue);
+assert.deepEqual(projected[0].items, [{ id: 'milk', name: 'Молоко', quantity: '3 л', category: 'Молочное', done: true }]);
+assert.deepEqual(list.items, []);
+assert.deepEqual(projectShopping(projected, [add]), projected);
+assert.deepEqual(projectShopping([], savedQueue), [], 'Revoked lists cannot reappear from unsent edits');
+assert.deepEqual(projectShopping(projected, [{ action: 'remove', list: 'home', item: 'milk' }])[0].items, []);
+assert.equal(projectShopping([], [{ action: 'create', list: 'trip', title: 'Поездка' }])[0].title, 'Поездка');
+console.log('PASS: offline projection preserves changes, replay and revoked lists');

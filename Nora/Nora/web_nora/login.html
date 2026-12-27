@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- СЕКЦИЯ «ВХОД» -->
+<section class="vb-lgn-section" aria-labelledby="vb-lgn-title">
+
+    <!-- БЛОК 1: анимированный фон -->
+    <div class="vb-lgn-bg" aria-hidden="true">
+        <div class="vb-lgn-blob vb-lgn-blob--1"></div>
+        <div class="vb-lgn-blob vb-lgn-blob--2"></div>
+        <div class="vb-lgn-blob vb-lgn-blob--3"></div>
+        <div class="vb-lgn-noise"></div>
+    </div>
+
+    <!-- БЛОК 2: карточка формы -->
+    <div class="vb-lgn-container">
+        <form id="vb-login-form" class="vb-lgn-form" role="form" novalidate>
+
+            <h1 id="vb-lgn-title" class="vb-lgn-title">Вход в систему</h1>
+            <p class="vb-lgn-subtitle">Введите свои данные для доступа</p>
+
+            <!-- Сообщение об ошибке от сервера -->
+            <div class="vb-conf-alert" id="vb-login-alert" style="display:none" aria-live="polite"></div>
+
+            <!-- Поле Email -->
+            <div class="vb-lgn-group">
+                <input type="email" name="Email" id="vb-email" placeholder=" " autocomplete="email" class="vb-lgn-input">
+                <label for="vb-email" class="vb-lgn-label">Email</label>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Поле Пароль -->
+            <div class="vb-lgn-group" id="vb-login-pass-group">
+                <div class="vb-lgn-pass-wrap">
+                    <input type="password" name="Password" id="vb-password" placeholder=" " autocomplete="current-password" class="vb-lgn-input">
+                    <label for="vb-password" class="vb-lgn-label">Пароль</label>
+                    <button type="button" class="vb-lgn-eye" aria-label="Показать пароль">
+                        <svg class="vb-lgn-eye__show" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="vb-lgn-eye__hide" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </button>
+                </div>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Поле Новый пароль (показывается при восстановлении) -->
+            <div class="vb-lgn-group" id="vb-recover-pass-group" style="display:none">
+                <div class="vb-lgn-pass-wrap">
+                    <input type="password" name="NewPassword" id="vb-recover-password" placeholder=" " autocomplete="new-password" class="vb-lgn-input">
+                    <label for="vb-recover-password" class="vb-lgn-label">Новый пароль</label>
+                    <button type="button" class="vb-lgn-eye" aria-label="Показать пароль">
+                        <svg class="vb-lgn-eye__show" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="vb-lgn-eye__hide" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </button>
+                </div>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Запомнить + Забыли пароль -->
+            <div class="vb-lgn-row">
+                <label class="vb-lgn-remember">
+                    <input type="checkbox" id="vb-remember" name="Remember" value="yes">
+                    <span class="vb-lgn-remember__box" aria-hidden="true"></span>
+                    <span>Запомнить меня</span>
+                </label>
+                <a href="forgot-password.html" class="vb-lgn-link">Забыли пароль?</a>
+            </div>
+
+            <!-- Кнопка входа -->
+            <button type="submit" class="vb-lgn-submit">
+                <span class="vb-lgn-submit__label">Войти</span>
+                <span class="vb-lgn-submit__spinner" aria-hidden="true"></span>
+            </button>
+
+            <div class="vb-lgn-divider"><span>или</span></div>
+
+            <!-- Социальная кнопка (пока декоративная) -->
+            <div class="vb-lgn-socials">
+                <button type="button" class="vb-lgn-social-btn vb-lgn-social-btn--google">
+                    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.1 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.6l6.2 5.2C36.9 40.4 44 35 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>
+                    Google
+                </button>
+            </div>
+
+            <!-- Футер: ссылка на регистрацию -->
+            <div class="vb-lgn-footer">
+                <span class="vb-lgn-footer-text">Нет аккаунта?</span>
+                <a href="register.html" class="vb-lgn-link vb-lgn-link--strong">Регистрация</a>
+            </div>
+        </form>
+    </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- supabaseClient.js создаёт клиента с настоящим ключом и кладёт
+     его в window.supabase. Раньше здесь подключался supabase.js
+     с заглушками, и вход шёл в несуществующий проект. -->
+<script src="js/js/supabaseClient.js"></script>
+<script src="js/js/auth.js"></script>
+</body>
+</html>

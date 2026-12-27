@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4f1">
+  <title>Покупки · Nora</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+  <script src="state.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1>Покупки</h1><button id="refresh" type="button">Обновить</button></header>
+  <p id="status" role="status">Подключаемся…</p>
+  <div id="sign-in" hidden>Откройте чат с ботом Норы и отправьте <strong>/shared_shopping</strong>.</div>
+  <div id="workspace" hidden>
+    <div class="toolbar">
+      <label>Список <select id="lists"></select></label>
+      <button id="create" type="button">Новый список</button>
+      <button id="join" type="button">Принять приглашение</button>
+    </div>
+    <p id="empty" hidden>Создайте список или примите приглашение.</p>
+    <section id="active" hidden>
+      <header><h2 id="title"></h2><button id="manage" type="button" hidden>Участники</button></header>
+      <form id="add" class="toolbar">
+        <label>Товар <input name="name" required maxlength="120" placeholder="Молоко"></label>
+        <label>Количество <input name="quantity" maxlength="40" placeholder="2 л"></label>
+        <label>Категория <input name="category" maxlength="60" placeholder="Молочные продукты"></label>
+        <button class="accent" type="submit">Добавить</button>
+      </form>
+      <div id="items"></div>
+    </section>
+  </div>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <form id="dialog-form">
+    <h2 id="dialog-title"></h2>
+    <div id="dialog-body"></div>
+    <div class="toolbar">
+      <button id="cancel" type="button">Закрыть</button>
+      <button id="submit" class="accent" type="submit">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

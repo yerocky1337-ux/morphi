@@ -1,0 +1,84 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Секреты (config.py читает значения из окружения/.env и содержит только умолчания)
+.env
+
+# Рантайм-состояние: пишется в cwd при запуске, в репозиторий не попадает
+/brain.json
+/reminders.json
+/notes.json
+/alarms.json
+/goals.json
+/cogito.json
+/longterm_memory.json
+/context.json
+/shopping_list.json
+/health.json
+/automations.json
+/conditions.json
+/profiles.json
+/custom_commands.json
+/tts_cache/
+/backups/
+/logs/
+/profiles/
+*.log
+
+# Данные: снимок от 28.09.2026. Оставляем только конфиг-подобные файлы,
+# которые читает код или тесты.
+/data/*
+!/data/custom_links.json
+!/data/custom_commands.json
+!/data/mind-map.json
+
+# Демо-состояние mini_Nora (там реальные имена и заметки)
+mini_Nora/data/
+mini_Nora/context.json
+
+# macOS
+.DS_Store
+
+# Сборки и артефакты
+*.zip
+*.dmg
+*.app/
+Nora_desktop/build/
+Nora_desktop/release/
+Nora_desktop/backups/
+Nora_desktop/Frameworks/
+Nora_desktop/Tools/sparkle/
+Nora_desktop/Tools/whisper-runtime/
+Nora_desktop/Tools/whisper.cpp/
+
+# Внешние символические ссылки на персональные данные
+/data
+/backups
+/profiles
+
+# Preview и снапшоты — крупные артефакты прототипов
+Nora_desktop/Preview/Developer/
+Nora_desktop/Preview/Nora.*
+Nora_desktop/Preview/Nora-UX-Demo/build/
+Nora_desktop/Preview/Nora-UX-Demo/screenshots/
+Nora_desktop/Preview/Nora-UX-Demo/*.zip
+Nora_desktop/Preview/Nora-UX-Demo/*.app/
+Nora_desktop/Preview/Nora-UX-Demo/Nora Browser Demo.html
+Nora_desktop/snapshots/
+Nora_desktop/.buildprobe
+Nora_desktop/1
+
+Nora_desktop_v2/build/
+Nora_desktop_v2/release/
+Nora_desktop_v2/Frameworks/
+Nora_desktop_v2/Tools/sparkle/
+Nora_windows/node_modules/
+Nora_windows/release/
+Nora_windows/dist/

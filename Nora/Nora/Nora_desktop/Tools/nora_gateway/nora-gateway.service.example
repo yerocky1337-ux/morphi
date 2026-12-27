@@ -1,0 +1,22 @@
+[Unit]
+Description=Nora Telegram and Wake-on-LAN gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nora-gateway
+WorkingDirectory=/opt/nora-gateway
+EnvironmentFile=/etc/nora-gateway.env
+ExecStart=/usr/bin/python3 /opt/nora-gateway/gateway.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=nora
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

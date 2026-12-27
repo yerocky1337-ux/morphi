@@ -1,0 +1,15 @@
+{
+  "study": {
+    "name": "Кабинет",
+    "pi": "study-pi",
+    "speaker": "study-speaker",
+    "voice_light": "light.desk",
+    "devices": ["light.desk"]
+  },
+  "hall": {
+    "name": "Прихожая",
+    "pi": "hall-pi",
+    "speaker": "hall-speaker",
+    "devices": ["light.hall"]
+  }
+}

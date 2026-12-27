@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Нора — Главная</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="vb-site-body">
+
+<header class="vb-header">
+  <div class="vb-header__inner">
+    <div class="vb-header__logo">Нора</div>
+    <nav class="vb-header__nav">
+      <a href="index.html" class="vb-header__link">Домой</a>
+      <button type="button" class="vb-header__logout" id="vb-logout">Выйти</button>
+    </nav>
+  </div>
+</header>
+
+<main class="vb-main">
+
+  <!-- ─── Приветствие ─────────────────────────────────────────── -->
+  <section class="vb-hero">
+    <h1 class="vb-main__title" id="vb-greeting">Добро пожаловать</h1>
+    <p class="vb-main__text" id="vb-welcome-msg">Проверяем аккаунт…</p>
+  </section>
+
+  <!-- ─── Индикатор "Нора слушает" ────────────────────────────── -->
+  <section class="vb-listening">
+    <div class="vb-listening__dot" id="vb-listening-dot"></div>
+    <div class="vb-listening__text">
+      <span id="vb-listening-label">Нора слушает</span>
+      <span id="vb-listening-hint">Скажите «Нора» или нажмите</span>
+    </div>
+    <button type="button" class="vb-listening__btn" id="vb-listen-btn" aria-label="Нажать, чтобы Нора начала слушать">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a4 4 0 0 0-4 4v9a4 4 0 0 0 8 0V5a4 4 0 0 0-4-4z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+    </button>
+  </section>
+
+  <!-- ─── Сетка виджетов ──────────────────────────────────────── -->
+  <section class="vb-widgets" id="vb-widgets" aria-live="polite"></section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/js/supabaseClient.js"></script>
+<script src="js/js/auth.js"></script>
+<script src="js/js/index.js"></script>
+</body>
+</html>

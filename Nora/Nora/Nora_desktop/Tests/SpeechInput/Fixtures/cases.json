@@ -1,0 +1,72 @@
+[
+  {
+    "file": "quiet.wav",
+    "voice_end_seconds": 4.603645833333333,
+    "internal_pause_seconds": 0.2,
+    "last_second_level": 0.0,
+    "above_existing_threshold": false
+  },
+  {
+    "file": "soft.wav",
+    "voice_end_seconds": 4.953645833333334,
+    "internal_pause_seconds": 0.55,
+    "last_second_level": 0.0,
+    "above_existing_threshold": false
+  },
+  {
+    "file": "room.wav",
+    "voice_end_seconds": 4.653645833333333,
+    "internal_pause_seconds": 0.25,
+    "last_second_level": 0.036,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "fan.wav",
+    "voice_end_seconds": 4.853645833333333,
+    "internal_pause_seconds": 0.45,
+    "last_second_level": 0.0895,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "hum.wav",
+    "voice_end_seconds": 4.753645833333334,
+    "internal_pause_seconds": 0.35,
+    "last_second_level": 0.072,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "soft-room.wav",
+    "voice_end_seconds": 4.703645833333334,
+    "internal_pause_seconds": 0.3,
+    "last_second_level": 0.018,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "medium-room.wav",
+    "voice_end_seconds": 4.953645833333334,
+    "internal_pause_seconds": 0.55,
+    "last_second_level": 0.0539,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "long-pause.wav",
+    "voice_end_seconds": 5.453645833333334,
+    "internal_pause_seconds": 1.05,
+    "last_second_level": 0.0361,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "long-speech.wav",
+    "voice_end_seconds": 7.2878125,
+    "internal_pause_seconds": 0.3,
+    "last_second_level": 0.0359,
+    "above_existing_threshold": true
+  },
+  {
+    "file": "only-noise.wav",
+    "voice_end_seconds": null,
+    "internal_pause_seconds": 0.6,
+    "last_second_level": 0.0721,
+    "above_existing_threshold": true
+  }
+]

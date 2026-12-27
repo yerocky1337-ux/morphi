@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Тесты и статический анализ
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Установка зависимостей
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[test]"
+          pip install ruff
+
+      - name: Линтер (ruff)
+        run: ruff check core ai tasks home system comm
+
+      - name: Тесты
+        run: pytest tests/ -v --tb=short
+
+      - name: Проверка импорта точек входа
+        run: |
+          python -c "import core.nora_main, core.nora_executor, core.nora_nlu"
+          python -c "from system.nora_plugins import discover_plugins, register_plugin_intents; discover_plugins(); register_plugin_intents()"
+
+      - name: Все слои импортируются
+        # Модуль, который при импорте падает или вызывает sys.exit(),
+        # ломает всё, что его тянет. Проверяем каждый файл слоёв.
+        run: |
+          python - <<'PY'
+          import importlib, pathlib, sys
+          sys.path.insert(0, str(pathlib.Path.cwd()))
+          layers = ["core", "ai", "tasks", "home", "system", "comm", "client", "agent"]
+          bad = []
+          checked = 0
+          for layer in layers:
+              for path in sorted(pathlib.Path(layer).rglob("*.py")):
+                  parts = list(path.with_suffix("").parts)
+                  if "__pycache__" in parts or parts[-1] == "__init__":
+                      continue
+                  if "." in parts[-1]:
+                      continue      # config.example.py — пример, не модуль
+                  name = ".".join(parts)
+                  checked += 1
+                  try:
+                      importlib.import_module(name)
+                  except ModuleNotFoundError as exc:
+                      # Опциональные зависимости (MQTT, torch) — не ошибка проекта.
+                      if exc.name in ("paho", "torch", "whisper", "sounddevice", "telegram"):
+                          print(f"skip {name}: нет опциональной {exc.name}")
+                          continue
+                      bad.append(f"{name}: {exc}")
+                  except Exception as exc:
+                      bad.append(f"{name}: {type(exc).__name__}: {exc}")
+          print(f"проверено модулей: {checked}")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          PY

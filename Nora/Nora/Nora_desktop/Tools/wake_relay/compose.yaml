@@ -1,0 +1,17 @@
+services:
+  nora-wake:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    # ping в контейнере от пользователя 65534 требует сырой сокет.
+    cap_add:
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true

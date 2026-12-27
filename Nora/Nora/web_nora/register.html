@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- СЕКЦИЯ «РЕГИСТРАЦИЯ» -->
+<section class="vb-lgn-section" aria-labelledby="vb-reg-title">
+
+    <div class="vb-lgn-bg" aria-hidden="true">
+        <div class="vb-lgn-blob vb-lgn-blob--1"></div>
+        <div class="vb-lgn-blob vb-lgn-blob--2"></div>
+        <div class="vb-lgn-blob vb-lgn-blob--3"></div>
+        <div class="vb-lgn-noise"></div>
+    </div>
+
+    <div class="vb-lgn-container">
+        <form id="vb-register-form" class="vb-lgn-form" role="form" novalidate>
+
+            <h1 id="vb-reg-title" class="vb-lgn-title">Создать аккаунт</h1>
+            <p class="vb-lgn-subtitle">Заполните данные для регистрации</p>
+
+            <!-- Сообщение об ошибке от сервера (email занят и т.п.) -->
+            <div class="vb-conf-alert" id="vb-register-alert" style="display:none" aria-live="polite"></div>
+
+            <!-- Поле Имя -->
+            <div class="vb-lgn-group">
+                <input type="text" name="Name" id="vb-reg-name" placeholder=" " autocomplete="name" class="vb-lgn-input">
+                <label for="vb-reg-name" class="vb-lgn-label">Имя</label>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Поле Email -->
+            <div class="vb-lgn-group">
+                <input type="email" name="Email" id="vb-reg-email" placeholder=" " autocomplete="email" class="vb-lgn-input">
+                <label for="vb-reg-email" class="vb-lgn-label">Email</label>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Пароль + индикатор надёжности -->
+            <div class="vb-lgn-group">
+                <div class="vb-lgn-pass-wrap">
+                    <input type="password" name="Password" id="vb-reg-pass" placeholder=" " autocomplete="new-password" class="vb-lgn-input">
+                    <label for="vb-reg-pass" class="vb-lgn-label">Пароль</label>
+                    <button type="button" class="vb-lgn-eye" aria-label="Показать пароль">
+                        <svg class="vb-lgn-eye__show" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg class="vb-lgn-eye__hide" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                    </button>
+                </div>
+                <div class="vb-reg-strength" aria-hidden="true"><span></span></div>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Подтверждение пароля -->
+            <div class="vb-lgn-group">
+                <input type="password" name="ConfirmPassword" id="vb-reg-confirm" placeholder=" " autocomplete="new-password" class="vb-lgn-input">
+                <label for="vb-reg-confirm" class="vb-lgn-label">Повторите пароль</label>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Согласие с условиями -->
+            <div class="vb-lgn-group vb-reg-agree-group">
+                <label class="vb-lgn-remember">
+                    <input type="checkbox" id="vb-reg-agree">
+                    <span class="vb-lgn-remember__box" aria-hidden="true"></span>
+                    <span>Я принимаю <a href="#" class="vb-reg-inline-link">условия использования</a></span>
+                </label>
+                <div class="vb-input-error" aria-live="polite"></div>
+            </div>
+
+            <!-- Кнопка регистрации -->
+            <button type="submit" class="vb-lgn-submit" id="vb-register-btn">
+                <span class="vb-lgn-submit__label">Зарегистрироваться</span>
+                <span class="vb-lgn-submit__spinner" aria-hidden="true"></span>
+            </button>
+
+            <div class="vb-lgn-footer">
+                <span class="vb-lgn-footer-text">Уже есть аккаунт?</span>
+                <a href="login.html" class="vb-lgn-link vb-lgn-link--strong">Войти</a>
+            </div>
+        </form>
+    </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- supabaseClient.js создаёт клиента с настоящим ключом и кладёт
+     его в window.supabase. Раньше здесь подключался supabase.js
+     с заглушками, и регистрация шла в несуществующий проект. -->
+<script src="js/js/supabaseClient.js"></script>
+<script src="js/js/auth.js"></script>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const passwordInput = document.getElementById('vb-reg-pass');
+        const strengthBar = document.querySelector('.vb-reg-strength span');
+        const strengthText = document.querySelector('.vb-reg-strength'); // Если захочешь добавить текст "Слабый/Средний"
+
+        if (!passwordInput || !strengthBar) return;
+
+        passwordInput.addEventListener('input', (e) => {
+            const value = e.target.value;
+            const score = calculatePasswordStrength(value);
+            updateStrengthUI(score);
+        });
+
+        function calculatePasswordStrength(password) {
+            let score = 0;
+            const length = password.length;
+
+            // Длина
+            if (length >= 8) score += 1;
+            if (length >= 12) score += 1;
+            if (length >= 16) score += 1;
+
+            // Регистр и цифры
+            if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+            if (/\d/.test(password)) score += 1;
+            if (/[^A-Za-z0-9]/.test(password)) score += 1; // Спецсимволы
+
+            return score;
+        }
+
+        function updateStrengthUI(score) {
+            // Сброс стилей
+            strengthBar.style.width = '0%';
+            strengthBar.style.background = 'transparent';
+            strengthBar.style.boxShadow = 'none';
+
+            if (score === 0) {
+                // Пустое поле или очень слабый
+                return; 
+            }
+
+            // Расчет ширины и цвета
+            const width = Math.min((score / 6) * 100, 100); // Максимум 6 баллов -> 100%
+            let color = '#ff4d4d'; // Красный
+            let shadow = '0 0 10px rgba(255, 77, 77, 0.5)';
+
+            if (score >= 3) {
+                color = '#ffa31a'; // Оранжевый
+                shadow = '0 0 10px rgba(255, 163, 26, 0.5)';
+            }
+            if (score >= 5) {
+                color = '#4ade80'; // Зеленый
+                shadow = '0 0 10px rgba(74, 222, 128, 0.5)';
+            }
+
+            // Анимация ширины (чтобы росла плавно)
+            strengthBar.style.width = width + '%';
+            strengthBar.style.background = color;
+            strengthBar.style.boxShadow = shadow;
+            strengthBar.style.transition = 'width 0.3s ease, background 0.3s, box-shadow 0.3s';
+        }
+    });
+</script>
+
+</body>
+</html>

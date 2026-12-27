@@ -1,0 +1,92 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nora"
+version = "2.1.0"
+description = "Нора — распределённый голосовой ассистент с ИИ для умного дома"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+# Базовые зависимости — только то, что нужно для импорта ядра и тестов.
+# Тяжёлые/опциональные (Whisper, OpenCV, sounddevice) вынесены в extras.
+dependencies = [
+    "requests>=2.32.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+# Минимальный набор для запуска тестов и веб-дашборда
+test = ["pytest>=8.0.0", "flask>=3.0.0"]
+# Голос: STT/TTS
+voice = [
+    "openai-whisper>=20240930",
+    "elevenlabs>=1.0.0",
+    "gtts>=2.5.0",
+    "pygame>=2.6.0",
+    "sounddevice>=0.4.7",
+    "soundfile>=0.12.0",
+]
+# MQTT-клиенты (Raspberry Pi и агент на компьютерах)
+mqtt = ["paho-mqtt>=2.1.0"]
+# Асинхронный транспорт
+async-io = ["aiohttp>=3.9.0", "websockets>=13.0"]
+# LLM
+llm = ["ollama>=0.4.0"]
+# Утилиты
+utils = ["pyyaml>=6.0"]
+# Всё, что нужно для .app / .exe
+build = ["pyinstaller>=6.0.0"]
+# Полная установка на сервер
+server = [
+    "flask>=3.0.0",
+    "psutil>=5.9.0",
+    "paho-mqtt>=2.1.0",
+    "ollama>=0.4.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+nora = "core.nora_main:main"
+
+[tool.setuptools]
+# Проект — плоская структура пакетов, без src/
+py-modules = []
+
+[tool.setuptools.packages.find]
+include = ["core*", "ai*", "tasks*", "home*", "system*", "comm*", "client*", "agent*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q --strict-markers"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+exclude = [".venv", "app/dist", "app/build", "mini_Nora/dist", "mini_Nora/build",
+           "legacy", "**/__pycache__", "logs", "backups", "data"]
+
+[tool.ruff.lint]
+# По умолчанию игнорируем то, что в проекте исторически используется
+ignore = [
+    "E501",   # длина строк — контролируется вручную
+    "E741",   # неоднозначные имена (l, I) — есть в коде и не критично
+]
+select = [
+    "E",   # pycodestyle
+    "F",   # pyflakes: неиспользуемые импорты, undefined names
+    "B",   # bugbear: mutable defaults, bare except
+    "W",   # warnings
+]
+
+# Legacy-код вынесен в legacy/ и исключён из линта выше.
+# Актуальные точки входа проверяются отдельно в CI.
+
+[tool.ruff.lint.per-file-ignores]
+# Точки входа обязаны сначала настроить sys.path и рабочий каталог,
+# и только потом импортировать модули проекта — иначе пакеты не найдутся.
+"app/nora_app.py" = ["E402"]

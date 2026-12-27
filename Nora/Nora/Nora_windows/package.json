@@ -1,0 +1,63 @@
+{
+  "name": "nora-desktop-windows",
+  "productName": "Nora Desktop",
+  "version": "0.1.0",
+  "description": "Nora Desktop для Windows: ассистент, музыка, заметки",
+  "author": "P1dorastka, ye_rocky",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win nsis --x64",
+    "dist:win-all": "npm run build && electron-builder --win nsis --x64 --arm64"
+  },
+  "build": {
+    "appId": "ru.nora.desktop.windows",
+    "productName": "Nora Desktop",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "changelog",
+        "to": "changelog"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis"
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Nora Desktop",
+      "artifactName": "Nora Desktop Setup ${version}.${ext}",
+      "installerLanguages": [
+        "ru_RU",
+        "en_US"
+      ],
+      "language": "1049"
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

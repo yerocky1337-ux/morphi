@@ -1,0 +1,37 @@
+# Поведение бота. Секретов здесь нет: токен и owner — только в .env.
+mac:
+  host: 192.168.1.10
+  ssh_user: nora
+  ssh_port: 22
+  ssh_key: ~/.ssh/nora_wake
+
+wake:
+  mac: "00:11:22:33:44:55"
+  broadcast: 192.168.1.255
+  port: 9
+
+timeouts:
+  connect: 8
+  ping: 2
+  wake: 45
+  screenshot: 25
+
+limits:
+  wake: 30
+  power: 10
+  screenshot: 5
+  run: 2
+
+# Команды выполняются по SSH на Mac. Меняйте под свои разрешения и sudoers.
+commands:
+  sleep: osascript -e 'tell application "System Events" to sleep'
+  shutdown: osascript -e 'tell application "System Events" to shut down'
+  restart: osascript -e 'tell application "System Events" to restart'
+  lock: osascript -e 'tell application "System Events" to keystroke "q" using {control down, command down}'
+
+# /run принимает только эти имена. Аргументы пользователя не подставляются.
+run:
+  uptime: uptime
+  disk: df -h /
+  battery: pmset -g batt
+  who: who

@@ -1,0 +1,134 @@
+{
+  "fps": 60,
+  "durationFrames": {
+    "Idle": 180,
+    "Idle_A": 180,
+    "Idle_B": 180,
+    "Idle_C": 180,
+    "IdleSit": 180,
+    "Walk": 120,
+    "Run": 60,
+    "Sleep": 240,
+    "Happy": 90,
+    "Sit": 120,
+    "LookAround": 150,
+    "SmokeDragPull": 60,
+    "Blink": 20,
+    "EarTwitch": 30,
+    "TailWag": 60,
+    "Stretch": 90,
+    "SmokeCigarette": 360,
+    "SmokeBong": 480,
+    "DragHold": 60,
+    "Falling": 60,
+    "Landing": 30,
+    "WakeUp": 90,
+    "StandFromSit": 60,
+    "Confused": 90,
+    "Sneeze": 30,
+    "ScratchNose": 45,
+    "ScratchEar": 60,
+    "PokeReact": 25,
+    "PetReact": 40,
+    "SitEnter": 60,
+    "SleepEnter": 60
+  },
+  "loops": [
+    "DragHold",
+    "Falling",
+    "Happy",
+    "Idle",
+    "IdleSit",
+    "Idle_A",
+    "Idle_B",
+    "Idle_C",
+    "Run",
+    "Sleep",
+    "TailWag",
+    "Walk"
+  ],
+  "layers": {
+    "Blink": [
+      "Lid_L",
+      "Lid_R"
+    ],
+    "EarTwitch": [
+      "Ear_L"
+    ],
+    "TailWag": [
+      "Tail"
+    ],
+    "Sneeze": [
+      "Head",
+      "Spine",
+      "Jaw",
+      "Lid_L",
+      "Lid_R"
+    ],
+    "ScratchNose": [
+      "Head",
+      "UpperArm_R",
+      "LowerArm_R",
+      "Hand_R"
+    ],
+    "ScratchEar": [
+      "Ear_R",
+      "Head",
+      "UpperArm_R",
+      "LowerArm_R",
+      "Hand_R"
+    ],
+    "PokeReact": [
+      "Spine",
+      "Head",
+      "Ear_L",
+      "Ear_R"
+    ],
+    "PetReact": [
+      "Head",
+      "Ear_L",
+      "Ear_R",
+      "Lid_L",
+      "Lid_R"
+    ]
+  },
+  "bakedFootClearance": {
+    "Idle": 0.008,
+    "Idle_A": 0.008,
+    "Idle_B": 0.008,
+    "Idle_C": 0.008,
+    "IdleSit": 0.123,
+    "Walk": 0.008,
+    "Run": 0.008,
+    "Sleep": 0.128089,
+    "Happy": 0.008,
+    "Sit": 0.008,
+    "LookAround": 0.008,
+    "SmokeDragPull": 0.008,
+    "Blink": 0.008,
+    "EarTwitch": 0.008,
+    "TailWag": 0.008,
+    "Stretch": 0.008,
+    "SmokeCigarette": 0.008,
+    "SmokeBong": 0.123,
+    "DragHold": 0.008,
+    "Falling": 0.008,
+    "Landing": 0.008,
+    "WakeUp": 0.123,
+    "StandFromSit": 0.008,
+    "Confused": 0.008,
+    "Sneeze": 0.008,
+    "ScratchNose": 0.008,
+    "ScratchEar": 0.008,
+    "PokeReact": 0.008,
+    "PetReact": 0.008,
+    "SitEnter": 0.008,
+    "SleepEnter": 0.123
+  },
+  "transitions": {
+    "SitEnter": "IdleSit",
+    "SleepEnter": "Sleep",
+    "WakeUp": "IdleSit",
+    "StandFromSit": "Idle"
+  }
+}

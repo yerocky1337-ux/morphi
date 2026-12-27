@@ -1,0 +1,18 @@
+services:
+  nora-gateway:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./certificates:/run/nora:ro
+      - shopping-data:/var/lib/nora
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  shopping-data:

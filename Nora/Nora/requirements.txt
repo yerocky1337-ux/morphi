@@ -1,0 +1,38 @@
+# === Nora — серверные зависимости ===
+# Установка: pip install -r requirements.txt
+
+# Распознавание речи (STT)
+openai-whisper>=20240930
+
+# Синтез речи (TTS)
+elevenlabs>=1.0.0
+gtts>=2.5.0
+pygame>=2.6.0
+
+# MQTT
+paho-mqtt>=2.1.0
+
+# HTTP/API
+requests>=2.32.0
+aiohttp>=3.9.0
+websockets>=13.0
+
+# NLP и ИИ
+# Ollama — внешний сервис, Python-клиент опционален:
+ollama>=0.4.0
+
+# Умный дом
+# Home Assistant — REST API через requests
+
+# Воспроизведение
+# Snapcast — клиент snapclient ставится отдельно
+sounddevice>=0.4.7
+soundfile>=0.12.0
+
+# Wake word detection
+# openWakeWord — опционально
+# pvporcupine — альтернатива
+
+# Утилиты
+pyyaml>=6.0
+python-dotenv>=1.0.0

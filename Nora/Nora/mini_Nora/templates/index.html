@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f1a">
+  <meta name="description" content="Mini Nora — лёгкий ассистент, который помнит, считает и напоминает">
+  <title>Mini Nora</title>
+
+  <!-- Манифест и service worker убраны намеренно: браузер показывал
+       баннер «установить приложение», который только мешал. Иконки
+       остались — они нужны собранному .app. -->
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Фон: три плывущих пятна. Дешевле гор и не рябит в глазах. -->
+  <div class="aurora" aria-hidden="true">
+    <span class="blob blob-1"></span>
+    <span class="blob blob-2"></span>
+    <span class="blob blob-3"></span>
+    <span class="grain"></span>
+  </div>
+
+  <div class="app">
+    <!-- ─── Шапка ─────────────────────────────────────────── -->
+    <header class="topbar glass">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">⚡</span>
+        <span class="brand-text">
+          <strong>Mini Nora</strong>
+          <small>личный ассистент</small>
+        </span>
+      </div>
+
+      <div class="clock" id="clock" title="Сейчас">--:--</div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="btnPalette" title="Палитра команд (Ctrl+K)"
+                aria-label="Палитра команд">⌘</button>
+        <button class="icon-btn" id="btnTheme" title="Сменить тему"
+                aria-label="Сменить тему">◐</button>
+        <button class="icon-btn" id="btnTts" title="Озвучка ответов"
+                aria-label="Озвучка ответов" aria-pressed="false">🔈</button>
+
+        <div class="profile-wrap">
+          <button class="profile" id="profileBadge"
+                  aria-haspopup="true" aria-expanded="false">
+            <span id="profileIcon">👑</span>
+            <span id="profileName">—</span>
+            <span class="caret">▾</span>
+          </button>
+          <div class="profile-menu glass" id="profileMenu" role="menu" hidden>
+            <!-- Уровни доступа приходят из ядра в /api/profile:
+                 названия и описания хранятся в одном месте с самими
+                 правилами, поэтому меню не может им противоречить. -->
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ─── Приветствие ───────────────────────────────────── -->
+    <section class="hero">
+      <h2 id="greeting">Добрый день</h2>
+      <p id="dateLine" class="muted">—</p>
+    </section>
+
+    <!-- ─── Показатели ────────────────────────────────────── -->
+    <section class="stats-row">
+      <button class="stat glass" id="statStreak" data-open="dashboard"
+              title="Дней подряд — и как Нора вас видит">
+        <span class="s-ico">🔥</span><b id="sStreak">0</b><small>дней</small>
+      </button>
+      <button class="stat glass" data-open="memory" title="Что Нора о тебе помнит">
+        <span class="s-ico">🧠</span><b id="sFacts">0</b><small>фактов</small>
+      </button>
+      <button class="stat glass" data-open="reminders" title="Напоминания">
+        <span class="s-ico">⏰</span><b id="sRem">0</b><small>напом.</small>
+      </button>
+      <button class="stat glass" data-open="notes" title="Заметки">
+        <span class="s-ico">📝</span><b id="sNotes">0</b><small>заметок</small>
+      </button>
+      <button class="stat glass" data-open="shopping" title="Список покупок">
+        <span class="s-ico">🛒</span><b id="sShop">0</b><small>покупок</small>
+      </button>
+      <button class="stat glass" data-open="dashboard" title="Что Нора о тебе заметила">
+        <span class="s-ico">✨</span><b id="sDone">0</b><small>достиж.</small>
+      </button>
+    </section>
+
+    <!-- ─── Чат ───────────────────────────────────────────── -->
+    <main class="chat glass" id="chat" aria-live="polite">
+      <div class="msg bot">
+        <div class="avatar">⚡</div>
+        <div class="bubble">
+          Привет! Я мини-Нора 👋
+          Нажмите <kbd>Ctrl</kbd>+<kbd>K</kbd>, чтобы увидеть, что я умею,
+          или просто напишите — например, «напомни через 10 минут выпить воду».
+        </div>
+      </div>
+    </main>
+
+    <!-- ─── Ввод ──────────────────────────────────────────── -->
+    <footer class="composer">
+      <form id="form" autocomplete="off">
+        <input id="input" type="text" placeholder="Напишите Норе…"
+               autocomplete="off" aria-label="Сообщение Норе">
+        <button type="button" id="mic" class="round" title="Голосовой ввод"
+                aria-label="Голосовой ввод">🎤</button>
+        <button type="submit" id="send" class="round primary" title="Отправить"
+                aria-label="Отправить">➤</button>
+      </form>
+      <div class="quick-row" id="quickRow">
+        <button data-send="сколько времени">🕐 время</button>
+        <button data-send="какая погода">🌤 погода</button>
+        <button data-send="расскажи шутку">😄 шутка</button>
+        <button data-send="что ты умеешь">📖 всё умеешь</button>
+        <button data-send="диагностика">🩺 диагностика</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ─── Палитра команд ──────────────────────────────────── -->
+  <div class="overlay" id="paletteOverlay" hidden>
+    <div class="palette glass" role="dialog" aria-modal="true"
+         aria-label="Палитра команд">
+      <input id="paletteInput" type="text" placeholder="Что сделать?"
+             aria-label="Поиск команды">
+      <div class="palette-list" id="paletteList"></div>
+      <p class="palette-hint">
+        <kbd>↑</kbd><kbd>↓</kbd> — выбрать, <kbd>Enter</kbd> — выполнить,
+        <kbd>Esc</kbd> — закрыть
+      </p>
+    </div>
+  </div>
+
+  <!-- ─── Панель данных ───────────────────────────────────── -->
+  <div class="sheet-wrap" id="sheetWrap" hidden>
+    <div class="sheet glass" id="sheet" role="dialog" aria-modal="true">
+      <header class="sheet-head">
+        <h3 id="sheetTitle">—</h3>
+        <button class="icon-btn" id="sheetClose" aria-label="Закрыть">✕</button>
+      </header>
+      <div class="sheet-body" id="sheetBody"></div>
+    </div>
+  </div>
+
+  <!-- ─── Всплывающие сообщения ───────────────────────────── -->
+  <div id="toasts" aria-live="assertive"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

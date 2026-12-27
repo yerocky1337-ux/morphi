@@ -1,0 +1,21 @@
+{
+  "Idle": 180,
+  "Wave": 120,
+  "Walk": 72,
+  "Run": 42,
+  "Happy_Jump": 72,
+  "Blink": 24,
+  "Blink_Twice": 54,
+  "Wink": 60,
+  "Squint": 84,
+  "Sleep": 240,
+  "Sit": 180,
+  "Look_Around": 144,
+  "Nod": 66,
+  "Click_React": 54,
+  "Fall_Land": 48,
+  "Love": 108,
+  "Yawn": 126,
+  "Stretch": 96,
+  "Dance": 120
+}

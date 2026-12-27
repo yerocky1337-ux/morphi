@@ -1,0 +1,46 @@
+import Foundation
+
+func check(_ condition: @autoclosure () -> Bool, _ name: String) {
+    guard condition() else { fputs("FAIL: \(name)\n", stderr); exit(1) }
+}
+
+let now = Date(timeIntervalSince1970: 1000)
+check(TelegramSafety.privateSender(chatID: 42, chatType: "private", senderID: 42), "private owner")
+check(!TelegramSafety.privateSender(chatID: 42, chatType: "private", senderID: 43), "other sender")
+check(!TelegramSafety.privateSender(chatID: 42, chatType: "group", senderID: 42), "group")
+check(!TelegramSafety.privateSender(chatID: 42, chatType: "private", senderID: nil), "missing sender")
+check(TelegramSafety.fresh(timestamp: 940, now: now), "fresh boundary")
+check(!TelegramSafety.fresh(timestamp: 939, now: now), "queued request")
+check(!TelegramSafety.fresh(timestamp: 1011, now: now), "future request")
+check(!TelegramSafety.fresh(timestamp: nil, now: now), "missing date")
+let deadline = Date(timeIntervalSince1970: 1001)
+check(TelegramSafety.confirms("/confirm 123456", code: "123456", expires: deadline, now: now, allowed: true), "confirmation")
+check(!TelegramSafety.confirms("/confirm 123457", code: "123456", expires: deadline, now: now, allowed: true), "wrong code")
+check(!TelegramSafety.confirms("/confirm 123456", code: "123456", expires: now, now: now, allowed: true), "expired")
+check(!TelegramSafety.confirms("/confirm 123456", code: "123456", expires: deadline, now: now, allowed: false), "disabled")
+check(!TelegramSafety.confirms("/confirmx 123456", code: "123456", expires: deadline, now: now, allowed: true), "command prefix")
+print("Telegram safety checks passed")
+var buttons = TelegramCallbackStore()
+let button = buttons.issue("/sleep", owner: 42, now: now)
+check(buttons.consume(button, owner: 43, now: now) == nil, "foreign callback")
+check(buttons.consume(button, owner: 42, now: now) == "/sleep", "owner callback")
+check(buttons.consume(button, owner: 42, now: now) == nil, "callback replay")
+let expired = buttons.issue("/restart", owner: 42, now: now, ttl: 60)
+check(buttons.consume(expired, owner: 42, now: now.addingTimeInterval(60)) == nil, "expired callback")
+let limited = buttons.issue("/shutdown", owner: 42, now: now, ttl: 10000)
+check(buttons.consume(limited, owner: 42, now: now.addingTimeInterval(600)) == nil, "maximum ttl")
+let cleared = buttons.issue("/status", owner: 42, now: now)
+buttons.clear()
+check(buttons.consume(cleared, owner: 42, now: now) == nil, "disconnect clears callbacks")
+let oldest = buttons.issue("/status", owner: 42, now: now)
+for index in 1...128 { _ = buttons.issue("/status", owner: 42, now: now.addingTimeInterval(Double(index))) }
+check(buttons.consume(oldest, owner: 42, now: now.addingTimeInterval(129)) == nil, "callback store bounded")
+print("Telegram callback checks passed")
+
+let request = TelegramWindowRequest("  Посмотри это окно  ", now: now)
+check(request?.text == "Посмотри это окно", "window request preserves reviewed text")
+check(request?.isFresh(at: now.addingTimeInterval(179)) == true, "window request available for local review")
+check(request?.isFresh(at: now.addingTimeInterval(180)) == false, "window request expires")
+check(TelegramWindowRequest("", now: now) == nil, "empty window request")
+check(TelegramWindowRequest(String(repeating: "а", count: 601), now: now) == nil, "oversize window request")
+check(TelegramWindowRequest("посмотри" + String(UnicodeScalar(0)), now: now) == nil, "window request forbids control input")

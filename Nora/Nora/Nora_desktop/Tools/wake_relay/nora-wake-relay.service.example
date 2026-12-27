@@ -1,0 +1,21 @@
+[Unit]
+Description=Nora Wake-on-LAN relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nora-wake
+WorkingDirectory=/opt/nora-wake-relay
+EnvironmentFile=/etc/nora-wake-relay.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/nora-wake-relay/relay.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

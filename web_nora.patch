@@ -1,0 +1,226 @@
+--- a/web_nora/auth.js
++++ b/web_nora/auth.js
+@@ -122,13 +122,17 @@
+     }
+ 
+     const VB_Auth = {
+-        /* Главная: без сессии уводим на вход. */
+-        async requireAuth() {
++        /* Главная: без сессии уводим на вход.
++           redirect=false — только проверить сессию, никуда не уходя.
++           Нужно на confirm.html: после регистрации сессии ещё нет,
++           и прежний безусловный редирект выбрасывал пользователя
++           на login.html, не дав ввести 6-значный код. */
++        async requireAuth(redirect = true) {
+             const sb = client();
+             if (!sb) return null;
+             const { data, error } = await sb.auth.getSession();
+             if (error || !data?.session) {
+-                location.href = 'login.html';
++                if (redirect) location.href = 'login.html';
+                 return null;
+             }
+             return data.session.user;
+@@ -201,8 +205,12 @@
+             const sb = client();
+             if (!sb) return noClient();
+             return unwrap(
++                /* type: 'signup' — код подтверждения регистрации.
++                   Прежний type: 'email' предназначен для generic Email OTP
++                   (signInWithOtp) и на signup-коде возвращает Invalid token.
++                   Сопоставимо с resend() ниже, который уже зовёт 'signup'. */
+                 await call(() => sb.auth.verifyOtp({
+-                    email, token, type: 'email'
++                    email, token, type: 'signup'
+                 })),
+                 'Почта подтверждена');
+         },
+@@ -213,6 +221,25 @@
+             return unwrap(
+                 await call(() => sb.auth.resend({ type: 'signup', email })),
+                 'Код отправлен повторно');
++        },
++
++        /* Смена пароля по ссылке из письма «Забыли пароль?».
++           Supabase создаёт сессию сам (detectSessionInUrl), остаётся
++           только записать новый пароль. Раньше updateUser не вызывался
++           нигде — восстановление пароля не работало до конца. */
++        async updatePassword(password) {
++            const sb = client();
++            if (!sb) return noClient();
++            return unwrap(
++                await call(() => sb.auth.updateUser({ password })),
++                'Пароль изменён');
++        },
++
++        /* Страница открыта по ссылке восстановления пароля?
++           Токен приходит в hash (#access_token=...&type=recovery). */
++        isRecoveryLink() {
++            return /type=recovery/.test(location.hash) ||
++                   /type=recovery/.test(location.search);
+         }
+     };
+ 
+@@ -337,12 +364,53 @@
+ 
+         const btn = form.querySelector('button[type="submit"]');
+         const alertEl = document.getElementById('vb-login-alert');
++        const labelEl = form.querySelector('.vb-lgn-submit__label');
+ 
+-        /* Уже вошедших сразу отправляем на главную. */
+-        VB_Auth.redirectIfAuthed();
++        /* Пришли по ссылке из письма «Забыли пароль?».
++           Supabase уже создал сессию, остаётся задать новый пароль.
++           Для этого в login.html есть скрытый блок vb-recover-pass-group. */
++        const recovery = VB_Auth.isRecoveryLink();
++        const recoverGroup = document.getElementById('vb-recover-pass-group');
++        const recoverPass = document.getElementById('vb-recover-password');
++
++        if (recovery) {
++            if (recoverGroup) recoverGroup.style.display = '';
++            if (labelEl) labelEl.textContent = 'Сохранить пароль';
++            /* Обычные поля входа в этом режиме не нужны. */
++            ['vb-email', 'vb-password'].forEach((id) => {
++                const g = document.getElementById(id)?.closest('.vb-lgn-group');
++                if (g) g.style.display = 'none';
++            });
++            const row = form.querySelector('.vb-lgn-row');
++            if (row) row.style.display = 'none';
++            showError(alertEl, 'Придумайте новый пароль');
++        } else {
++            /* Уже вошедших сразу отправляем на главную.
++               В режиме восстановления этого делать нельзя: сессия есть,
++               но пароль ещё не сменён. */
++            VB_Auth.redirectIfAuthed();
++        }
+ 
+         form.addEventListener('submit', async (e) => {
+             e.preventDefault();
++
++            if (recovery) {
++                const np = recoverPass?.value || '';
++                if (np.length < 6) {
++                    return showError(alertEl,
++                        'Пароль должен быть не менее 6 символов');
++                }
++                setLoading(btn, true);
++                try {
++                    const res = await VB_Auth.updatePassword(np);
++                    if (!res.ok) return showError(alertEl, res.error);
++                    location.href = 'index.html';
++                } finally {
++                    setLoading(btn, false);
++                }
++                return;
++            }
++
+             clearError(alertEl);
+ 
+             const email = document.getElementById('vb-email')?.value.trim();
+@@ -387,8 +455,10 @@
+         const resend = document.getElementById('vb-resend');
+         const timer = document.getElementById('vb-resend-timer');
+ 
+-        /* Ссылка из письма уже подтвердила почту — идём на главную. */
+-        VB_Auth.requireAuth().then((user) => {
++        /* Ссылка из письма уже подтвердила почту — идём на главную.
++           redirect=false: если сессии нет, остаёмся на странице и даём
++           ввести код вручную (иначе мгновенный уход на login.html). */
++        VB_Auth.requireAuth(false).then((user) => {
+             if (user) location.href = 'index.html';
+         });
+ 
+--- a/web_nora/index.js
++++ b/web_nora/index.js
+@@ -43,9 +43,15 @@
+         t._timer = setTimeout(() => t.classList.remove('show'), 2500);
+     };
+ 
++    /* ВАЖНО: window.prompt обязан вызываться как метод объекта window.
++       Прежний вариант «(w.prompt || prompt)(label, def)» отрывал функцию
++       от получателя: в strict-режиме this === undefined, и браузер бросал
++       «TypeError: Illegal invocation». Из-за этого не работала ни одна
++       кнопка виджетов, требующая ввода (заметка, покупка, напоминание,
++       событие, настроение, подключение музыки). */
+     const promptSimple = (label, def = '') => {
+-        const w = window;
+-        const v = (w.prompt || prompt)(label, def);
++        if (typeof window.prompt !== 'function') return null;
++        const v = window.prompt(label, def);
+         return v === null ? null : String(v);
+     };
+ 
+@@ -312,10 +318,9 @@
+         btn.addEventListener('click', toggle);
+ 
+         /* Автоматическая активация по wake word (заглушка):
+-           в реальном режиме здесь будет Web Speech API. */
+-        const form = document.createElement('form');
+-        form.style.display = 'none';
+-        document.body.appendChild(form);
++           в реальном режиме здесь будет Web Speech API.
++           Прежняя скрытая <form> в document.body не использовалась
++           и удалена. */
+     };
+ 
+     /* ── Главная инициализация ─────────────────────────────────── */
+--- a/web_nora/style.css
++++ b/web_nora/style.css
+@@ -950,3 +950,57 @@
+     background: linear-gradient(135deg, #4ade80, #16a34a);
+     border-color: transparent;
+ }
++
++/* ============================================================
++   ДОБАВЛЕНО: всплывающие уведомления (nora-toast)
++   index.js создаёт <div id="nora-toast" class="nora-toast"> и
++   переключает класс .show. Раньше в этом файле слова «toast»
++   не было вообще, поэтому сообщение выводилось обычным текстом
++   в конец <body> и не исчезало (снятие .show ничего не скрывало).
++   Гамма та же: #0f0c29 / #8e2de2 / #4a00e0, шрифт Montserrat.
++============================================================ */
++#nora-toast,
++.nora-toast {
++    position: fixed;
++    left: 50%;
++    bottom: 32px;
++    z-index: 1000;
++    max-width: min(90vw, 420px);
++    padding: 12px 20px;
++    border-radius: 12px;
++    border: 1px solid rgba(255, 255, 255, 0.14);
++    background: rgba(15, 12, 41, 0.92);
++    -webkit-backdrop-filter: blur(10px);
++    backdrop-filter: blur(10px);
++    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45),
++                0 0 0 1px rgba(142, 45, 226, 0.18) inset;
++    color: #fff;
++    font-family: 'Montserrat', -apple-system, sans-serif;
++    font-size: 14px;
++    font-weight: 500;
++    line-height: 1.4;
++    text-align: center;
++    white-space: pre-line;
++
++    /* Скрыт по умолчанию — именно этого не хватало:
++       без этого правило сообщение оставалось на экране навсегда. */
++    opacity: 0;
++    visibility: hidden;
++    transform: translate(-50%, 12px);
++    pointer-events: none;
++    transition: opacity 0.22s ease, transform 0.22s ease,
++                visibility 0.22s linear;
++}
++
++#nora-toast.show,
++.nora-toast.show {
++    opacity: 1;
++    visibility: visible;
++    transform: translate(-50%, 0);
++    pointer-events: auto;
++}
++
++@media (prefers-reduced-motion: reduce) {
++    #nora-toast,
++    .nora-toast { transition: opacity 0.01s linear, visibility 0.01s linear; }
++}

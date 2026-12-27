@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd: положите в ~/Library/LaunchAgents и замените пути/ID. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.nora.wake-relay</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>/Users/nora/nora-wake-relay/relay.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/nora/nora-wake-relay</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>NORA_BOT_TOKEN</key>
+        <string>REPLACE_WITH_TOKEN</string>
+        <key>NORA_OWNER_ID</key>
+        <string>123456789</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/nora/Library/Logs/nora-wake-relay.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/nora/Library/Logs/nora-wake-relay.log</string>
+</dict>
+</plist>

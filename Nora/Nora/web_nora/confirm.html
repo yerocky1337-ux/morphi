@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Подтверждение почты</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- СЕКЦИЯ «ПОДТВЕРЖДЕНИЕ ПОЧТЫ» -->
+<section class="vb-lgn-section" aria-labelledby="vb-conf-title">
+
+    <div class="vb-lgn-bg" aria-hidden="true">
+        <div class="vb-lgn-blob vb-lgn-blob--1"></div>
+        <div class="vb-lgn-blob vb-lgn-blob--2"></div>
+        <div class="vb-lgn-blob vb-lgn-blob--3"></div>
+        <div class="vb-lgn-noise"></div>
+    </div>
+
+    <div class="vb-lgn-container">
+        <form id="vb-confirm-form" class="vb-lgn-form" role="form" novalidate>
+
+            <h1 id="vb-conf-title" class="vb-lgn-title">Подтвердите почту</h1>
+            <p class="vb-lgn-subtitle">
+                Мы отправили 6-значный код на<br>
+                <span id="vb-conf-email" class="vb-conf-email"></span>
+            </p>
+
+            <!-- Сообщение об ошибке -->
+            <div class="vb-conf-alert" id="vb-conf-alert" style="display:none" aria-live="polite"></div>
+
+            <!-- Шесть ячеек кода -->
+            <div class="vb-conf-cells" id="vb-conf-cells">
+                <input type="text" inputmode="numeric" maxlength="1" class="vb-conf-cell" autocomplete="one-time-code" aria-label="Цифра 1">
+                <input type="text" inputmode="numeric" maxlength="1" class="vb-conf-cell" aria-label="Цифра 2">
+                <input type="text" inputmode="numeric" maxlength="1" class="vb-conf-cell" aria-label="Цифра 3">
+                <input type="text" inputmode="numeric" maxlength="1" class="vb-conf-cell" aria-label="Цифра 4">
+                <input type="text" inputmode="numeric" maxlength="1" class="vb-conf-cell" aria-label="Цифра 5">
+                <input type="text" inputmode="numeric" maxlength="1" class="vb-conf-cell" aria-label="Цифра 6">
+            </div>
+
+            <!-- Кнопка подтверждения -->
+            <button type="submit" class="vb-lgn-submit">
+                <span class="vb-lgn-submit__label">Подтвердить</span>
+                <span class="vb-lgn-submit__spinner" aria-hidden="true"></span>
+            </button>
+
+            <!-- Повторная отправка -->
+            <div class="vb-conf-resend">
+                Код не пришёл? <button type="button" id="vb-resend" class="vb-lgn-link vb-lgn-link--strong" disabled>Отправить снова</button>
+                <span id="vb-resend-timer" class="vb-conf-timer"></span>
+            </div>
+
+            <div class="vb-lgn-footer">
+                <a href="login.html" class="vb-lgn-link">Вернуться ко входу</a>
+            </div>
+        </form>
+    </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/js/supabaseClient.js"></script>
+<script src="js/js/auth.js"></script>
+</body>
+</html>
