@@ -11,12 +11,23 @@ permissions:
 
 jobs:
   desktop:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: Nora/Nora/Nora_desktop
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          for app in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.1.app /Applications/Xcode_26.0.1.app; do
+            if [ -d "$app" ]; then
+              sudo xcode-select -s "$app"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          echo "::warning::Xcode 26 not found on runner, using default toolchain"
 
       - name: Install Sparkle 2.10.0
         run: |

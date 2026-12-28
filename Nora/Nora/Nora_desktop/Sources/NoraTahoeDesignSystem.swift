@@ -198,17 +198,17 @@ struct GlassCard<Content: View>: View {
     private let radius: CGFloat
     private let padding: CGFloat
     private let interactive: Bool
-    private let namespace: Namespace.ID?
+    private let glassIdentity: (Namespace.ID, String)?
     private let tint: Color?
     private let content: Content
 
     init(radius: CGFloat = NoraUI.Radius.panel, padding: CGFloat = NoraUI.Space.medium,
-         interactive: Bool = false, namespace: Namespace.ID? = nil, tint: Color? = nil,
+         interactive: Bool = false, glassIdentity: (Namespace.ID, String)? = nil, tint: Color? = nil,
          @ViewBuilder content: () -> Content) {
         self.radius = radius
         self.padding = padding
         self.interactive = interactive
-        self.namespace = namespace
+        self.glassIdentity = glassIdentity
         self.tint = tint
         self.content = content()
     }
@@ -227,8 +227,8 @@ struct GlassCard<Content: View>: View {
                 regular.interactive(interactive && enabled && !reduceMotion),
                 in: .rect(cornerRadius: radius)
             )
-            if let namespace, !reduceMotion {
-                surface.glassEffectID("voice-composer", in: namespace)
+            if let (namespace, id) = glassIdentity, !reduceMotion {
+                surface.glassEffectID(id, in: namespace)
             } else {
                 surface
             }
@@ -750,13 +750,13 @@ struct FloatingCommandBar: View {
     var body: some View {
         GlassToolbar {
             if isExpanded {
-                GlassCard(radius: NoraUI.Radius.toolbar, padding: NoraUI.Space.small, namespace: namespace) {
+                GlassCard(radius: NoraUI.Radius.toolbar, padding: NoraUI.Space.small, glassIdentity: (namespace, "voice-command-bar")) {
                     CommandBar(text: $text, state: state, level: level,
                                onVoice: onVoice, onSend: onSend, onClose: { setExpanded(false) })
                 }
             } else {
                 GlassCard(radius: NoraUI.Radius.toolbar, padding: NoraUI.Space.half,
-                          interactive: true, namespace: namespace) {
+                          interactive: true, glassIdentity: (namespace, "voice-orb")) {
                     VoiceOrb(state: state, level: level, usesGlass: false) {
                         setExpanded(true)
                         if beginsListeningWhenOpened || state != .idle { onVoice() }

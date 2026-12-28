@@ -11,6 +11,13 @@ export CFFIXED_USER_HOME="$SCRATCH/home"
 export PYTHONDONTWRITEBYTECODE=1
 mkdir -p "$CFFIXED_USER_HOME" "$SCRATCH/bin"
 
+# Both surfaces can coexist during the animated transition.
+for identity in voice-command-bar voice-orb; do
+    test "$(grep -Fc "glassIdentity: (namespace, \"$identity\")" Sources/NoraTahoeDesignSystem.swift)" -eq 1
+done
+grep -Fq 'surface.glassEffectID(id, in: namespace)' Sources/NoraTahoeDesignSystem.swift
+! grep -q '<key>SUFeedURL</key>' Resources/Info.plist || exit 1
+
 swift_test() {
     local name="$1"
     shift
@@ -70,6 +77,7 @@ if command -v node >/dev/null 2>&1; then
     echo "=== Tests/PetGaze ==="
     node Tests/PetGaze/main.mjs
     node Tests/Pixel/main.mjs
+    node Tests/Luna/main.mjs
 fi
 
 Tests/DesignSystem/run.sh "$REPORTS/design-system"

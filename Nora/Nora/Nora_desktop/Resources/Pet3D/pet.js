@@ -9,6 +9,7 @@ import { createPetEffects } from './pet-effects.js';
 import { bindPetEyes, pointPetEyes, bindPetLids, restorePetLids, closePetLids } from './pet-gaze.js';
 
 const MODELS = {
+  'pet3d-luna': 'models/Luna.glb',
   'pet3d-bear': 'models/PolarBear_Pet.glb',
   'pet3d-pixel': 'models/Pixel.glb',
   'pet3d-cat': 'models/Cat_Pet.glb',
@@ -63,6 +64,7 @@ let model = null;
 let mixer = null;
 let actions = {};
 let clips = [];
+let lunaWing = null;
 let baseAction = null;   // Idle / Sleep
 let currentAction = null;
 let currentName = '';
@@ -147,7 +149,9 @@ function fitCamera() {
   const fov = THREE.MathUtils.degToRad(camera.fov);
   const distance = (half / Math.tan(fov / 2)) * 1.16;
   // Чуть со стороны — как на превью в Blender: так видна глубина формы.
-  if (modelKey === 'pet3d-pixel') {
+  if (modelKey === 'pet3d-luna') {
+    camera.position.set(center.x + size.x * 0.19, center.y + size.y * 0.04, center.z + distance * 1.12);
+  } else if (modelKey === 'pet3d-pixel') {
     camera.position.set(center.x - size.x * 0.65, center.y + size.y * 0.68, center.z + distance);
   } else {
     camera.position.set(center.x + size.x * 0.30, center.y + size.y * 0.05, center.z + distance);
@@ -254,6 +258,7 @@ function gesture(name, fade = 0.22) {
 
 function moodBase() {
   if (mood === 'sleeping') return 'Sleep';
+  if (modelKey === 'pet3d-luna') return 'Idle';
   if (mood === 'tired' || mood === 'lonely') return 'Sit';
   return 'Idle';
 }
@@ -342,6 +347,11 @@ function frame() {
 
   restorePetLids(eyelids);
   if (mixer) mixer.update(dt);
+  // Сила свечения крыльев из Blender синхронизирована с кадрами Motion.
+  if (lunaWing && baseAction) {
+    const frame = Math.max(0, Math.round(baseAction.time * 30) - 1);
+    lunaWing.emissiveIntensity = mood === 'sleeping' ? 0 : lunaWing.userData.glow[frame] ?? 0;
+  }
 
   // Возврат к базовому клипу после жеста.
   if (oneShotUntil && now > oneShotUntil) {
@@ -497,6 +507,7 @@ async function load(key) {
   morphMeshes.open = [];
   morphMeshes.smile = [];
   furColors.clear();
+  lunaWing = null;
   effects.clearSurprise();
   model.traverse((node) => {
     if (node.isMesh) {
@@ -504,7 +515,9 @@ async function load(key) {
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       materials.forEach(makeJelly);
       for (const material of materials) {
-        if (furMaterialNames.has(material?.name) && !furColors.has(material)) {
+        const luna = key === 'pet3d-luna';
+        if (luna && material.name === 'Wing' && material.userData.glow) lunaWing = material;
+        if ((furMaterialNames.has(material?.name) || (luna && material.name === 'Pistachio')) && !furColors.has(material)) {
           furColors.set(material, material.color.clone());
         }
       }
@@ -543,6 +556,15 @@ async function load(key) {
     post('error', `${key}: ${clip.name}, неверный формат поворота ${invalidRotation.name}`);
     return false;
   });
+  if (key === 'pet3d-luna') {
+    // Во сне оставляем дыхание и удерживаем глаза в закрытой фазе моргания.
+    const idle = clips.find(clip => clip.name === 'Idle');
+    const sleep = idle.tracks.filter(t => t.name.startsWith('Luna.') || t.name.startsWith('Body.'));
+    for (const track of idle.tracks.filter(t => /^Eye[LR]\.scale$/.test(t.name))) {
+      sleep.push(new THREE.VectorKeyframeTrack(track.name, [0], [1, 1, 0.114]));
+    }
+    clips.push(new THREE.AnimationClip('Sleep', idle.duration, sleep));
+  }
   actions = {};
   for (const clip of clips) actions[clip.name] = mixer.clipAction(clip);
 

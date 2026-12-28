@@ -202,8 +202,6 @@
 	<string>bNPoBDN5nMGGPi4sGXnjvGNYKYdfDyloQfrAIx/yG1w=</string>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
-	<key>SUFeedURL</key>
-	<string>https://example.com/nora/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>Cpo13vDpo0cAoIe/2Mxy5oNCCXdSoL5Wm3z6MfUdLxo=</string>
 </dict>

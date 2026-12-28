@@ -17,7 +17,7 @@ concurrency: nora-desktop-release
 
 jobs:
   release:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     defaults:
       run:
         shell: bash
@@ -29,6 +29,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Select Xcode 26
+        run: |
+          for app in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.1.app /Applications/Xcode_26.0.1.app; do
+            if [ -d "$app" ]; then
+              sudo xcode-select -s "$app"
+              xcodebuild -version
+              exit 0
+            fi
+          done
+          echo "::warning::Xcode 26 not found on runner, using default toolchain"
 
       - name: Validate release source
         env:
