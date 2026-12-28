@@ -515,6 +515,7 @@ enum Pet3D {
     static let bearKey = "pet3d-bear"
     static let catKey = "pet3d-cat"
     static let pixelKey = "pet3d-pixel"
+    static let lunaKey = "pet3d-luna"
     static let teddyKey = "pet3d-teddy"
 
     static func is3D(_ key: String) -> Bool { key.hasPrefix(keyPrefix) }
@@ -526,6 +527,7 @@ enum Pet3D {
             (bearKey, "Мишка", "PolarBear_Pet.png"),
             (catKey, "Кот", "Cat_Pet.png"),
             (pixelKey, "Пиксель", "Pixel.png"),
+            (lunaKey, "Луна", "Luna.png"),
             (teddyKey, "Плюшевый Тедди", "ChibiBear.png"),
         ]
         return items.compactMap { key, title, file in
@@ -837,7 +839,7 @@ enum Pet3DSnapshot {
         window.makeKeyAndOrderFront(nil)
         trace("старт, окно видно: \(window.isVisible)")
 
-        var keys = [Pet3D.bearKey, Pet3D.catKey, Pet3D.teddyKey, Pet3D.pixelKey]
+        var keys = [Pet3D.bearKey, Pet3D.catKey, Pet3D.teddyKey, Pet3D.pixelKey, Pet3D.lunaKey]
         var shotsLeft = shots
         var currentKey = ""
 

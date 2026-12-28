@@ -5072,8 +5072,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if entries.contains(where: { $0.title == "Новый чат" && $0.keys.hasSuffix("⌘N") && $0.keys.contains("⌥") }) {
             print("FAIL шаг: «Новый чат» сидит на ⌥⌘N — это место «Мониторинга ИИ»")
         }
-        if !entries.contains(where: { $0.title == "Создать" && $0.keys == "⌘N" })
-            || !entries.contains(where: { $0.title == "Новый чат" && $0.keys == "⌃⌘N" }) {
+        if !entries.contains(where: { $0.title == "Создать" && $0.keys == "⌃⌘N" })
+            || !entries.contains(where: { $0.title == "Новый чат" && $0.keys == "⌘N" }) {
             print("FAIL шаг: контекстное создание или отдельный новый чат не привязаны к меню")
         }
         if !entries.contains(where: { $0.title == "Новая заметка" && $0.keys == "⇧⌘N" }) {
@@ -5090,8 +5090,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard routeTags == directScreens, routes.count == directScreens.count,
               keyCount == entries.count,
               routes.contains(where: { $0.tag == 10 && ShortcutCatalog.keyText($0) == "⌥⌘I" }),
-              entries.contains(where: { $0.title == "Создать" && $0.keys == "⌘N" }),
-              entries.contains(where: { $0.title == "Новый чат" && $0.keys == "⌃⌘N" }),
+              entries.contains(where: { $0.title == "Создать" && $0.keys == "⌃⌘N" }),
+              entries.contains(where: { $0.title == "Новый чат" && $0.keys == "⌘N" }),
               entries.contains(where: { $0.title == "Журнал действий" && $0.keys == "⌥⌘J" }),
               entries.contains(where: { $0.title == "Новая заметка" && $0.keys == "⇧⌘N" }),
               !entries.contains(where: { $0.title == "Новый чат" && $0.keys.contains("⌥") && $0.keys.hasSuffix("⌘N") }) else {
@@ -5275,8 +5275,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             sectionsMenu.addItem(item)
         }
         sectionsMenu.addItem(.separator())
-        addShortcut(to: sectionsMenu, title: "Создать", key: "n", action: #selector(createInCurrentSection(_:)))
-        addShortcut(to: sectionsMenu, title: "Новый чат", key: "n", modifiers: [.control, .command],
+        addShortcut(to: sectionsMenu, title: "Создать", key: "n", modifiers: [.control, .command], action: #selector(createInCurrentSection(_:)))
+        addShortcut(to: sectionsMenu, title: "Новый чат", key: "n",
                     action: #selector(newChatFromMenu(_:)))
         addShortcut(to: sectionsMenu, title: "Новая заметка", key: "N", action: #selector(newNoteFromMenu(_:)))
         addShortcut(to: sectionsMenu, title: "Заметка дня", key: "J", modifiers: [.command, .option],
