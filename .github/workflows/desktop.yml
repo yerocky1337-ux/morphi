@@ -1,0 +1,51 @@
+name: Nora Desktop
+
+on:
+  pull_request:
+  push:
+    branches: [main, ci/n3-desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: Nora/Nora/Nora_desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Sparkle 2.10.0
+        run: |
+          archive="$RUNNER_TEMP/Sparkle-2.10.0.tar.xz"
+          curl --fail --location --retry 3 -o "$archive" \
+            https://github.com/sparkle-project/Sparkle/releases/download/2.10.0/Sparkle-2.10.0.tar.xz
+          printf '%s  %s\n' c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c "$archive" |
+            shasum -a 256 -c -
+          mkdir -p Frameworks
+          tar -xf "$archive" -C Frameworks Sparkle.framework
+
+      - name: Build universal app
+        run: |
+          set -o pipefail
+          bash ./build.sh 2>&1 | tee "$RUNNER_TEMP/nora-build.log"
+
+      - name: Run Desktop checks
+        run: |
+          set -o pipefail
+          chmod +x Tests/DesignSystem/run.sh
+          bash ./Tests/run.sh "Nora Desktop.app" "$RUNNER_TEMP/nora-desktop-checks" 2>&1 |
+            tee "$RUNNER_TEMP/nora-desktop-tests.log"
+
+      - name: Upload check reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nora-desktop-checks
+          path: |
+            ${{ runner.temp }}/nora-build.log
+            ${{ runner.temp }}/nora-desktop-checks
+            ${{ runner.temp }}/nora-desktop-tests.log

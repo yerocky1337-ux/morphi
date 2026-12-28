@@ -74,7 +74,7 @@ enum DesignSystem {
     // Keep the system's secondary tone legible on opaque panels in light and dark appearances.
     static let secondaryInk = SemanticColor(color: .secondaryLabelColor, minimumOpacity: 0.64)
     static let separator = SemanticColor(color: .separatorColor)
-    static let accent = Tone(0x196779, 0x91D2E0, studio: 0xCDBEF1, pistachio: (0x507533, 0xA8D575))
+    static let accent = Tone(0x196779, 0x91D2E0, studio: 0xCDBEF1, pistachio: (0x46682C, 0xA8D575))
     static let accentInk = Tone(0xFFFFFF, 0x172C32, studio: 0x21153D, pistachio: (0xFFFFFF, 0x203015))
 
     enum Spacing {
