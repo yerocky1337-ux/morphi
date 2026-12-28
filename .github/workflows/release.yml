@@ -1,0 +1,109 @@
+name: Release Nora Desktop
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without v (X.Y.Z)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency: nora-desktop-release
+
+jobs:
+  release:
+    runs-on: macos-26
+    defaults:
+      run:
+        shell: bash
+        working-directory: Nora/Nora/Nora_desktop
+    env:
+      NORA_LOCAL_RELEASE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release source
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            version="$REQUESTED"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]
+          if git show-ref --verify --quiet "refs/tags/v$version"; then
+            [[ "$(git rev-parse "refs/tags/v$version^{commit}")" == "$(git rev-parse HEAD)" ]]
+          fi
+          for key in CFBundleVersion CFBundleShortVersionString; do
+            [[ "$(plutil -extract "$key" raw Resources/Info.plist)" == "$version" ]]
+          done
+          test -s "Nora(v $version).md"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install Sparkle 2.10.0
+        run: |
+          archive="$RUNNER_TEMP/Sparkle-2.10.0.tar.xz"
+          curl --fail --location --retry 3 -o "$archive" \
+            https://github.com/sparkle-project/Sparkle/releases/download/2.10.0/Sparkle-2.10.0.tar.xz
+          printf '%s  %s\n' c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c "$archive" |
+            shasum -a 256 -c -
+          mkdir -p Frameworks
+          tar -xf "$archive" -C Frameworks Sparkle.framework
+
+      - name: Build and test universal DMG
+        run: |
+          set -euo pipefail
+          chmod +x build.sh Tests/DesignSystem/run.sh
+          bash ./make-dmg.sh
+          bash ./Tests/run.sh "Nora Desktop.app" "$RUNNER_TEMP/nora-checks"
+          asset="Nora.Desktop.$VERSION.dmg"
+          mv "Nora Desktop $VERSION.dmg" "$asset"
+          mountpoint=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$asset"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/Nora Desktop.app"
+          for key in CFBundleVersion CFBundleShortVersionString; do
+            [[ "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" == "$VERSION" ]]
+          done
+          archs=$(lipo -archs "$app/Contents/MacOS/NoraDesktop")
+          for arch in arm64 x86_64; do
+            [[ " $archs " == *" $arch "* ]] || exit 1
+          done
+          codesign --verify --deep --strict --all-architectures "$app"
+          shasum -a 256 "$asset" | tee "$asset.sha256"
+
+      - name: Publish and verify download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          asset="Nora.Desktop.$VERSION.dmg"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists"
+            exit 1
+          fi
+          args=(--target "$(git rev-parse HEAD)")
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then args+=(--verify-tag); fi
+          gh release create "$tag" "${args[@]}" --latest \
+            --title "Nora Desktop $VERSION" --notes-file "Nora(v $VERSION).md" \
+            "$asset" "$asset.sha256"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == "$tag" ]]
+          mkdir "$RUNNER_TEMP/download"
+          cd "$RUNNER_TEMP/download"
+          curl -fL --retry 4 --retry-all-errors -O "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$asset"
+          cmp "$asset" "$OLDPWD/$asset"
+          shasum -a 256 -c "$OLDPWD/$asset.sha256"
+          stat -f '%z bytes' "$asset"
