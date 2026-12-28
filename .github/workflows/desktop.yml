@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   desktop:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: Nora/Nora/Nora_desktop

@@ -17,7 +17,7 @@ concurrency: nora-desktop-release
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     defaults:
       run:
         shell: bash
