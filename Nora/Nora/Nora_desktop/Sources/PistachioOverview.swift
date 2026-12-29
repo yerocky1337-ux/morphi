@@ -242,7 +242,19 @@ private final class PistachioPrompt: PistachioCanvas, NSTextFieldDelegate {
         let color = style.dark ? Pistachio.color(style == .precision ? 0x202520 : 0x243326) : Pistachio.surface
         let radius: CGFloat = style == .precision ? 11 : (style == .pistachio ? 20 : bounds.height / 2)
         let alpha: CGFloat = style == .glass && !Glass.prefersSolid ? 0.9 : 1
-        Pistachio.fill(bounds, radius: radius, color: color.withAlphaComponent(alpha), border: style.rule)
+        let featured = style == .pistachio && !DesignSystem.increasedContrast
+        let edge = featured ? Pistachio.green.withAlphaComponent(0.28) : style.rule
+        if featured && !Glass.prefersSolid {
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowOffset = NSSize(width: 0, height: -3)
+            shadow.shadowBlurRadius = 9
+            shadow.shadowColor = Pistachio.green.withAlphaComponent(0.10)
+            shadow.set()
+        }
+        Pistachio.fill(bounds.insetBy(dx: 0, dy: featured ? 2 : 0), radius: radius,
+                       color: featured ? Pistachio.bubble : color.withAlphaComponent(alpha), border: edge)
+        if featured && !Glass.prefersSolid { NSGraphicsContext.restoreGraphicsState() }
     }
 }
 
@@ -447,13 +459,13 @@ final class PistachioOverview: PistachioCanvas {
         switch style {
         case .pistachio:
             date.place(x, t + 138 * scale, w - x * 2 - 226, 26)
-            title(x - 1, date.frame.maxY + 2, w - 2 * x - 226, 44 * max(0.9, scale))
+            title(x, date.frame.maxY + 2, w - 2 * x - 226, 44 * max(0.9, scale))
             weather.place(w - x - 211, t + 162 * scale, 210, 46)
             prompt.place(x, t + 264 * scale, w - x * 2, max(60, 75 * scale))
             let y = t + 388 * scale
             columns(x, y, 67, bottom - 102 * scale - y)
             addEvent.place(x, bottom - 74 * scale, 260, 44)
-            addTask.place(center + 34, bottom - 74 * scale, 250, 44)
+            addTask.place(tasks.frame.minX, bottom - 74 * scale, 250, 44)
         case .glass:
             let edge = gap + 30
             name.place(34, 26, 118, 44)

@@ -353,6 +353,18 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         add(lockNote)
         add(row([makePillButton("Заблокировать сейчас", symbol: "lock", height: 30,
                                 target: self, action: #selector(lockNow))]))
+        add(ToggleRow(title: "История буфера обмена",
+                      subtitle: "Локально хранит до \(ClipboardHistoryStore.shared.settings.maxItems) текстовых записей (\(ClipboardHistoryStore.shared.settings.retentionDays) дн.). Пароли и скрытые поля не сохраняются",
+                      symbol: "doc.on.clipboard",
+                      isOn: ClipboardHistoryStore.shared.settings.enabled) { [weak self] on in
+            var s = ClipboardHistoryStore.shared.settings
+            s.enabled = on
+            ClipboardHistoryStore.shared.settings = s
+            ClipboardHistoryWatcher.shared.refreshPolling()
+            self?.show()
+        })
+        add(row([makePillButton("Открыть историю буфера…", symbol: "doc.on.clipboard", height: 30,
+                                target: self, action: #selector(openClipboardHistory))]))
 
         // Язык интерфейса: русский, английский или свой.
         section("Язык")
@@ -482,6 +494,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         add(row([makePillButton("Включить подборку ⌃⌥", symbol: "keyboard", height: 28,
                                 target: self, action: #selector(applyHotkeyDefaults))]), after: 8)
+        add(row([makePillButton("Текстовые шаблоны…", symbol: "doc.text", height: 30,
+                                target: self, action: #selector(openTextTemplates))]), after: 8)
+        add(row([makePillButton("Папки полнотекстового поиска…", symbol: "folder.badge.magnifyingglass", height: 30,
+                                target: self, action: #selector(configureSearchFolders))]), after: 8)
         let hotkeyNote = makeNote("Сочетания работают в любой программе. Если сочетание уже занято другой программой, оно не сработает. Тогда выберите другое.")
         hotkeyNote.font = Theme.text(11.5)
         add(hotkeyNote)
@@ -497,6 +513,34 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
                                     target: self, action: #selector(openVoiceGuideFromSettings))]), after: 12)
             add(row([makePillButton("Словарь распознавания", symbol: "text.book.closed", height: 28,
                                     target: self, action: #selector(openSpeechDictionary))]), after: 12)
+        }
+        var dictation = DictationSettingsStore.current
+        add(ToggleRow(title: "Диктовка в активное приложение",
+                      subtitle: "Вставка надиктованного текста в курсор любого приложения после предпросмотра (требует «Универсальный доступ»)",
+                      symbol: "mic.badge.plus",
+                      isOn: dictation.enabled) { on in
+            dictation.enabled = on
+            DictationSettingsStore.save(dictation)
+        })
+        add(row([makePillButton("Открыть окно диктовки…", symbol: "text.cursor", height: 30,
+                                target: self, action: #selector(openActiveDictation))]), after: 8)
+        let speechLangLabel = makeLabel("Язык распознавания речи", font: Theme.text(13, .medium))
+        let speechLangPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        speechLangPopup.addItems(withTitles: SpeechLanguageMode.allCases.map(\.title))
+        speechLangPopup.selectItem(at: SpeechLanguageMode.allCases.firstIndex(of: SpeechLanguageStore.shared.mode) ?? 0)
+        speechLangPopup.target = self
+        speechLangPopup.action = #selector(speechLanguageChanged(_:))
+        speechLangPopup.setAccessibilityLabel("Язык распознавания речи")
+        let speechLangLine = NSStackView.horizontal(spacing: 10)
+        speechLangLine.alignment = .centerY
+        speechLangLine.addArrangedSubview(speechLangLabel)
+        speechLangLine.addArrangedSubview(NSView())
+        speechLangLine.addArrangedSubview(speechLangPopup)
+        speechLangPopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        add(speechLangLine, after: 8)
+        if WhisperSpeech.isDownloading {
+            add(row([makePillButton("Отменить загрузку модели Whisper", symbol: "xmark.circle", height: 30,
+                                    target: self, action: #selector(cancelWhisperDownload))]), after: 8)
         }
         let volume = NSSlider(value: Monitor.shared.responseVolume, minValue: 0.05, maxValue: 1,
                               target: self, action: #selector(volumeChanged(_:)))
@@ -647,6 +691,29 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             add(makeFlowLabel("«Только опасные» оставляет подтверждение для действий, которые Нора считает рискованными. «Всегда спрашивать» запрашивает подтверждение перед действиями, для которых предусмотрена проверка.",
                               font: Theme.text(11.5), color: Theme.textMuted))
         }
+        add(ToggleRow(title: "Автосводка длинного диалога в память",
+                      subtitle: "Локально предлагает сохранить ключевые факты и договорённости в память после длинной беседы",
+                      symbol: "brain.head.profile",
+                      isOn: Monitor.shared.memorySummarySettings.enabled) { on in
+            var s = Monitor.shared.memorySummarySettings
+            s.enabled = on
+            Monitor.shared.memorySummarySettings = s
+        })
+        let thresholdChoices = [10, 20, 30, 50]
+        let thresholdPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        thresholdPopup.addItems(withTitles: thresholdChoices.map { "\($0) реплик" })
+        let currentThreshold = Monitor.shared.memorySummarySettings.messageThreshold
+        thresholdPopup.selectItem(at: thresholdChoices.firstIndex(of: currentThreshold) ?? 1)
+        thresholdPopup.target = self
+        thresholdPopup.action = #selector(memorySummaryThresholdChanged(_:))
+        thresholdPopup.setAccessibilityLabel("Порог реплик для автосводки")
+        let thresholdLine = NSStackView.horizontal(spacing: 10)
+        thresholdLine.alignment = .centerY
+        thresholdLine.addArrangedSubview(makeLabel("Порог автосводки", font: Theme.text(13)))
+        thresholdLine.addArrangedSubview(NSView())
+        thresholdLine.addArrangedSubview(thresholdPopup)
+        thresholdPopup.widthAnchor.constraint(equalToConstant: 130).isActive = true
+        add(thresholdLine, after: 4)
 
         // Музыка.
         section("Музыка")
@@ -1689,6 +1756,53 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             return
         }
         AppLock.shared.lock()
+    }
+
+    @objc private func openClipboardHistory() {
+        ClipboardHistoryWindowController.shared.showPanel()
+    }
+
+    @objc private func openTextTemplates() {
+        TextTemplatesWindowController.show()
+    }
+
+    @objc private func openActiveDictation() {
+        DictationOverlayController.shared.presentRecording()
+    }
+
+    @objc private func speechLanguageChanged(_ sender: NSPopUpButton) {
+        let modes = SpeechLanguageMode.allCases
+        let idx = sender.indexOfSelectedItem
+        guard modes.indices.contains(idx) else { return }
+        SpeechLanguageStore.shared.mode = modes[idx]
+    }
+
+    @objc private func cancelWhisperDownload() {
+        WhisperSpeech.cancelDownload()
+        Monitor.shared.toast("Загрузка модели Whisper отменена")
+        show()
+    }
+
+    @objc private func configureSearchFolders() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Добавить в поиск"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            FolderSearchScopeStore.shared.addFolder(url)
+        }
+        Monitor.shared.toast("Папки поиска обновлены: \(FolderSearchScopeStore.shared.existingFolders().count)")
+    }
+
+    @objc private func memorySummaryThresholdChanged(_ sender: NSPopUpButton) {
+        let choices = [10, 20, 30, 50]
+        let idx = sender.indexOfSelectedItem
+        guard choices.indices.contains(idx) else { return }
+        var s = Monitor.shared.memorySummarySettings
+        s.messageThreshold = choices[idx]
+        Monitor.shared.memorySummarySettings = s
     }
 
     /// Имя для подписи в боковой панели.

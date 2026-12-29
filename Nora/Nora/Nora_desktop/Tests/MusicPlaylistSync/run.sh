@@ -12,7 +12,17 @@ mkdir "$CFFIXED_USER_HOME"
     echo 'final class Monitor {'
     echo '    let defaults = MemoryDefaults()'
     echo '    static let isDemo = false'
+    echo '    var playlistQueue = [String](), playlistIndex = 0, radioActive = false'
+    echo '    func notifyObservers() {}'
+    echo '    func playFile(at url: URL) -> String { url.path }'
+    echo '    func playRemote(_ path: String) -> String { path }'
     sed -n \
+        -e '/^    func shuffleUpcoming(/,/^    }$/p' \
+        -e '/^    func moveInQueue(/,/^    }$/p' \
+        -e '/^    func clearUpNext(/,/^    }$/p' \
+        -e '/^    private func advanceInQueue(/,/^    }$/p' \
+        -e '/^    static func waveOrder(/,/^    }$/p' \
+        -e '/^    func importMatched(/,/^    }$/p' \
         -e '/^    struct Playlist: Codable {/,/^    }$/p' \
         -e '/^    struct PlaylistTrack: /,/^    }$/p' \
         -e '/^    private(set) var playlistRevision:/,/^    }$/p' \

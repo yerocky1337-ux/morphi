@@ -61,8 +61,8 @@ final class TimerAlert: NSObject {
         name.lineBreakMode = .byTruncatingTail
         let done = makeLabel(isAlarm ? "Пора!" : "Время вышло", font: Theme.rounded(22, .bold), color: .white)
 
-        let stop = capsule(isAlarm ? "Выключить" : "Остановить", fill: orange, text: .white, action: #selector(stopTapped))
-        let again = capsule(isAlarm ? "Через 9 мин" : "Повторить", fill: NSColor(white: 1, alpha: 0.16), text: .white,
+        let stop = capsule(isAlarm ? "Выключить" : "Остановить", role: .primary, action: #selector(stopTapped))
+        let again = capsule(isAlarm ? "Через 9 мин" : "Повторить", role: .secondary,
                             action: #selector(repeatTapped))
 
         for view in [icon, app, now, name, done, stop, again] as [NSView] {
@@ -96,14 +96,18 @@ final class TimerAlert: NSObject {
         ])
     }
 
-    private func capsule(_ title: String, fill: NSColor, text: NSColor, action: Selector) -> NSButton {
+    private func capsule(_ title: String, role: DesignSystem.ButtonRole, action: Selector) -> NSButton {
         let button = PillButton(title: title, target: self, action: action)
         button.isBordered = false
         button.wantsLayer = true
-        button.layer?.backgroundColor = fill.cgColor
-        button.layer?.cornerRadius = 19
+        button.role = role
+        button.toolTip = title
+        button.setAccessibilityLabel(title)
+        let colors = role.colors(light: Theme.isLight)
+        button.layer?.backgroundColor = colors.fill.cgColor
+        button.layer?.cornerRadius = DesignSystem.Radius.control
         button.attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: Theme.text(14, .semibold), .foregroundColor: text,
+            .font: Theme.text(14, .semibold), .foregroundColor: colors.ink,
         ])
         return button
     }

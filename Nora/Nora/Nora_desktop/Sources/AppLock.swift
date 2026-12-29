@@ -10,6 +10,7 @@ final class AppLock: NSObject {
 
     static let shared = AppLock()
     private weak var window: NSWindow?
+    var blocksExternalInput: Bool { isLocked || (Self.enabled && window == nil) }
     var isLocked: Bool { cover != nil }
 
     private var cover: NSView?

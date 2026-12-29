@@ -11,6 +11,10 @@ final class MusicMatchJob {
     private(set) var label: String?
     private var waiting: [String] = []
 
+    func matchList(_ text: String, in lists: [Monitor.Playlist]) async -> (tracks: [Monitor.PlaylistTrack], missing: [String]) {
+        await Task.detached(priority: .userInitiated) { MusicImportPlan.matchList(text, in: lists) }.value
+    }
+
     func cancel() {
         task?.cancel()
         task = nil

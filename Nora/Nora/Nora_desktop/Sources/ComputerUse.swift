@@ -211,6 +211,24 @@ final class ComputerUseSession {
         return (entry[kCGWindowNumber as String] as? NSNumber)?.uint32Value
     }
 
+    // The modal permission dialog temporarily activates Nora. Never switch
+    // away from a third app. execute() rechecks the exact window and bounds.
+    func restoreFocusAfterApproval() -> Bool {
+        let requested = DispatchQueue.main.sync {
+            guard !AppLock.shared.isLocked, Self.worker?.computerUse === self,
+                  let app = NSRunningApplication(processIdentifier: target.pid) else { return false }
+            return app.isActive || (NSApp.isActive && app.activate(options: []))
+        }
+        guard requested else { return false }
+        for _ in 0..<20 {
+            if DispatchQueue.main.sync(execute: { NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid }) {
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.025)
+        }
+        return false
+    }
+
     private func activeBounds(cancelled: () -> Bool) -> CGRect? {
         guard !cancelled(), Self.worker?.computerUse === self, !AppLock.shared.isLocked,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else { return nil }

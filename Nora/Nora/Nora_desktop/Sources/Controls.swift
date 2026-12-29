@@ -5,10 +5,12 @@ import AppKit
 enum PillStyle { case accent, plain, danger, ghost }
 
 private extension PillStyle {
-    func cornerRadius(height: CGFloat) -> CGFloat {
+    var role: DesignSystem.ButtonRole {
         switch self {
-        case .accent: return DesignSystem.Radius.capsule(height: height)
-        case .plain, .danger, .ghost: return NoraUI.Radius.control
+        case .accent: return .primary
+        case .plain: return .secondary
+        case .ghost: return .ghost
+        case .danger: return .danger
         }
     }
 }
@@ -17,6 +19,16 @@ private extension PillStyle {
 final class PillButton: NSButton {
     private var hoverTracking: NSTrackingArea?
     private var hovering = false
+    var role: DesignSystem.ButtonRole = .secondary
+    private var unselectedTint: NSColor?
+    var selected = false {
+        didSet {
+            if selected && !oldValue { unselectedTint = contentTintColor }
+            if !selected && oldValue { contentTintColor = unselectedTint }
+            setAccessibilityValue(selected ? "Выбрано" : "")
+            updateFeedback()
+        }
+    }
 
     override var isEnabled: Bool {
         didSet { updateFeedback() }
@@ -36,10 +48,10 @@ final class PillButton: NSButton {
             indicator.setAccessibilityElement(false)
             addSubview(indicator)
             NSLayoutConstraint.activate([
-                indicator.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignSystem.Spacing.small),
+                indicator.centerXAnchor.constraint(equalTo: centerXAnchor),
                 indicator.centerYAnchor.constraint(equalTo: centerYAnchor),
             ])
-            horizontalPadding += DesignSystem.Spacing.small
+            needsDisplay = true
             activity = indicator
             indicator.startAnimation(nil)
             updateFeedback()
@@ -50,7 +62,7 @@ final class PillButton: NSButton {
             activity = nil
             isEnabled = savedEnabledState
             self.savedEnabledState = nil
-            horizontalPadding -= DesignSystem.Spacing.small
+            needsDisplay = true
             setAccessibilityValue("")
         }
     }
@@ -76,8 +88,23 @@ final class PillButton: NSButton {
         CATransaction.begin()
         CATransaction.setAnimationDuration(DesignSystem.duration)
         CATransaction.setAnimationTimingFunction(DesignSystem.feedbackTiming)
-        layer.opacity = isEnabled || activity != nil ? (hovering && isEnabled ? 0.90 : 1) : 0.65
+        let current: DesignSystem.ButtonRole = selected ? .selected : role
+        let colors = current.colors(light: Theme.isLight, hovered: hovering && isEnabled, down: isHighlighted)
+        layer.backgroundColor = colors.fill.cgColor
+        if selected || role == .secondary || role == .danger {
+            layer.borderWidth = selected || DesignSystem.increasedContrast ? 2 : 1
+            layer.borderColor = (selected ? Theme.accent : role == .danger ? Theme.bad : Theme.textMuted)
+                .withAlphaComponent(selected ? 1 : DesignSystem.outlineOpacity).cgColor
+        } else {
+            layer.borderWidth = 0
+        }
+        if selected || current == .primary || current == .danger { contentTintColor = colors.ink }
+        layer.opacity = isEnabled || activity != nil ? 1 : 0.55
         CATransaction.commit()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if activity == nil { super.draw(dirtyRect) }
     }
 
     override var alignmentRectInsets: NSEdgeInsets {
@@ -119,7 +146,7 @@ final class PillButton: NSButton {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if !Motion.off { layer.transform = pressed }
-        layer.opacity = 0.82
+        layer.backgroundColor = (selected ? DesignSystem.ButtonRole.selected : role).colors(light: Theme.isLight, down: true).fill.cgColor
         CATransaction.commit()
         super.mouseDown(with: event)  // цикл нажатия — до отпускания
         CATransaction.begin()
@@ -193,27 +220,16 @@ func makePillButton(_ title: String, symbol: String? = nil,
     }
 
     let layer = button.layer
-    layer?.cornerRadius = style.cornerRadius(height: height)
+    button.role = style.role
+    layer?.cornerRadius = DesignSystem.Radius.control
     layer?.cornerCurve = .continuous
-
-    switch style {
-    case .accent:
-        button.contentTintColor = Theme.accentInk
-        layer?.backgroundColor = Theme.accentFill.cgColor
-    case .plain:
-        layer?.backgroundColor = DesignSystem.raised.resolve(Theme.isLight).cgColor
-        layer?.borderWidth = NoraUI.frameWidth
-        layer?.borderColor = DesignSystem.separator.resolve(Theme.isLight).cgColor
-        // Цвет текста по теме: белый на светлом фоне не читался.
-        button.contentTintColor = Theme.text
-    case .danger:
-        layer?.backgroundColor = Theme.bad.withAlphaComponent(0.16).cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = Theme.bad.withAlphaComponent(0.45).cgColor
-        button.contentTintColor = Theme.text
-    case .ghost:
-        layer?.backgroundColor = NSColor.clear.cgColor
-        button.contentTintColor = Theme.textDim
+    let colors = style.role.colors(light: Theme.isLight)
+    layer?.backgroundColor = colors.fill.cgColor
+    button.contentTintColor = colors.ink
+    if style == .plain || style == .danger {
+        layer?.borderWidth = DesignSystem.increasedContrast ? 2 : 1
+        layer?.borderColor = (style == .danger ? Theme.bad : Theme.textMuted)
+                .withAlphaComponent(DesignSystem.outlineOpacity).cgColor
     }
 
     button.fixedHeight = height
@@ -277,7 +293,7 @@ func sizeWorkspaceControl(_ control: NSControl) {
     guard target > 0 else { return }
     control.translatesAutoresizingMaskIntoConstraints = false
     control.controlSize = .large
-    (control as? NSSegmentedControl)?.selectedSegmentBezelColor = DesignSystem.accent.light
+    (control as? NSSegmentedControl)?.selectedSegmentBezelColor = Theme.accent
     NSLayoutConstraint.activate([
         control.widthAnchor.constraint(greaterThanOrEqualToConstant: target),
         control.heightAnchor.constraint(greaterThanOrEqualToConstant: target),
@@ -373,7 +389,10 @@ final class InputRow: NSView {
             btn.bezelStyle = .regularSquare
             btn.isBordered = false
             btn.wantsLayer = true
-            btn.layer?.cornerRadius = 8
+            btn.role = .primary
+            btn.toolTip = buttonTitle
+            btn.setAccessibilityLabel(buttonTitle)
+            btn.layer?.cornerRadius = DesignSystem.Radius.control
             btn.layer?.cornerCurve = .continuous
             btn.layer?.backgroundColor = Theme.accentFill.cgColor
             btn.contentTintColor = Theme.accentInk

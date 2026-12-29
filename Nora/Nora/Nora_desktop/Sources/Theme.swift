@@ -95,7 +95,7 @@ enum Theme {
 
     /// Выбранная строка в любом списке — одна и та же нейтральная подсветка.
     /// Раньше у каждого списка был свой цвет: янтарный, бирюзовый, серо-синий.
-    static var rowSelection: NSColor { veil(0.12) }
+    static var rowSelection: NSColor { DesignSystem.selection.resolve(isLight) }
 
     static func selectionTint(_ alpha: CGFloat) -> NSColor {
         customBackgroundIsLight == nil ? accent.withAlphaComponent(alpha) : veil(min(0.2, alpha * 0.8))
@@ -394,7 +394,7 @@ enum Theme {
     static var hairline: NSColor { DesignSystem.separator.resolve(isLight) }
 
     /// Заливка под курсором для строк списков и кнопок.
-    static var rowHover: NSColor { veil(0.06) }
+    static var rowHover: NSColor { veil(DesignSystem.hover) }
 
     // MARK: - Текст
 
@@ -406,9 +406,7 @@ enum Theme {
         DesignSystem.secondaryInk.resolve(isLight)
     }
 
-    static var textMuted: NSColor {
-        isLight ? hex(0x676771) : hex(0xA4A4AE)
-    }
+    static var textMuted: NSColor { DesignSystem.muted.resolve(isLight) }
 
     static var textFaint: NSColor {
         isLight ? hex(0x70707A) : hex(0x9696A0)
@@ -424,20 +422,11 @@ enum Theme {
     static var accentFill: NSColor { accent }
     static var accentInk: NSColor { DesignSystem.accentInk.resolve(isLight) }
 
-    static var good: NSColor {
-        isLight ? NSColor(srgbRed: 0.130, green: 0.640, blue: 0.400, alpha: 1)
-                : NSColor(srgbRed: 0.290, green: 0.870, blue: 0.600, alpha: 1)
-    }
+    static var good: NSColor { DesignSystem.success.resolve(isLight) }
 
-    static var warn: NSColor {
-        isLight ? NSColor(srgbRed: 0.780, green: 0.520, blue: 0.060, alpha: 1)
-                : NSColor(srgbRed: 0.980, green: 0.760, blue: 0.310, alpha: 1)
-    }
+    static var warn: NSColor { DesignSystem.warning.resolve(isLight) }
 
-    static var bad: NSColor {
-        isLight ? NSColor(srgbRed: 0.800, green: 0.220, blue: 0.290, alpha: 1)
-                : NSColor(srgbRed: 0.980, green: 0.400, blue: 0.440, alpha: 1)
-    }
+    static var bad: NSColor { DesignSystem.danger.resolve(isLight) }
 
     // MARK: - Метрики
 

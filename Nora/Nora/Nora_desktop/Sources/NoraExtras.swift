@@ -189,7 +189,7 @@ enum Hotkeys {
     }()
 
     enum Action: String, CaseIterable {
-        case playPause, next, previous, volumeUp, volumeDown, wave, mute, focus, screenshot, history, capture, selection, recognize, clipboard, scenario
+        case playPause, next, previous, volumeUp, volumeDown, wave, mute, focus, screenshot, history, capture, selection, recognize, clipboard, scenario, dictation
 
         var title: String {
             switch self {
@@ -208,6 +208,7 @@ enum Hotkeys {
             case .recognize: return "Текст с экрана"
             case .clipboard: return "Последние копирования"
             case .scenario: return "Выбор сценария"
+            case .dictation: return "Диктовка в активное приложение"
             }
         }
 
@@ -229,6 +230,7 @@ enum Hotkeys {
             case .recognize: return 12
             case .clipboard: return 13
             case .scenario: return nil
+            case .dictation: return nil
             }
         }
 
@@ -250,6 +252,11 @@ enum Hotkeys {
             case .recognize: DispatchQueue.main.async { CapturePanel.shared.capture() }
             case .scenario: DispatchQueue.main.async { DeskRules.shared.pick() }
             case .clipboard: DispatchQueue.main.async { CapturePanel.shared.recent() }
+            case .dictation:
+                DispatchQueue.main.async {
+                    guard DictationSettingsStore.current.enabled else { return }
+                    DictationOverlayController.shared.presentRecording()
+                }
             }
         }
     }

@@ -157,8 +157,10 @@ final class PistachioSidebar: PistachioCanvas {
     private let connection = PistachioButton("Сервер", icon: "circle.fill", kind: .action)
     private let optionsButton = PistachioButton("Вид и голос", icon: "slider.horizontal.3")
     private let back = PistachioButton("Назад", icon: "chevron.left")
-    private let sectionA = Pistachio.label("Рабочее пространство", 12, .semibold, Pistachio.muted)
-    private let sectionB = Pistachio.label("Сервисы", 12, .semibold, Pistachio.muted)
+    private let headings = ["Избранное", "Рабочее пространство", "Сервисы"].map {
+        PistachioButton($0, icon: "chevron.down", kind: .action)
+    }
+    private var folded = Set<Int>()
     private var rows: [PistachioButton] = []
     private var groupBreak = 0
     private var visible: [NoraSection] = []
@@ -179,7 +181,18 @@ final class PistachioSidebar: PistachioCanvas {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.documentView = entries
-        entries.mount(sectionA, sectionB, more)
+        entries.mount(more)
+        for (index, heading) in headings.enumerated() {
+            entries.mount(heading)
+            heading.alignLeading = true
+            heading.leading = 12
+            heading.glyphSize = 11
+            heading.run = { [weak self] _ in
+                guard let self else { return }
+                if !self.folded.insert(index).inserted { self.folded.remove(index) }
+                self.needsLayout = true
+            }
+        }
         mount(scroll, wordmark, logo, collapse, settings, connection, optionsButton, back)
         collapse.run = { _ in NotificationCenter.default.post(name: .pistachioToggleSidebar, object: nil) }
         back.run = { [weak self] _ in self?.goBack?() }
@@ -189,7 +202,7 @@ final class PistachioSidebar: PistachioCanvas {
         connection.font = Pistachio.font(12)
         connection.alignLeading = true
         connection.glyphSize = 8
-        connection.leading = 17
+        connection.leading = 18
         connection.run = { [weak self] _ in self?.onSelect?(WorkspaceNavigation.home) }
         optionsButton.run = { button in Pistachio.appearanceMenu().presentPistachio(from: button) }
         more.run = { [weak self] button in self?.menu().presentPistachio(from: button) }
@@ -289,6 +302,7 @@ final class PistachioSidebar: PistachioCanvas {
         let muted = darkRail ? Pistachio.color(0xB6BFB0) : Pistachio.muted
         for (index, item) in (rows + [more, settings]).enumerated() {
             let selected = item === more ? secondary : id == item.tag
+            item.toolTip = item === more && secondary ? more.title + " · Все разделы" : item.title
             item.active = selected
             item.kind = small ? .icon : .nav
             item.alignLeading = !small
@@ -301,6 +315,7 @@ final class PistachioSidebar: PistachioCanvas {
             item.setAccessibilityValue(selected ? "Выбрано" : "")
             item.needsDisplay = true
         }
+        headings.forEach { $0.foreground = muted }
         wordmark.textColor = ink
         logo.ink = darkRail ? Pistachio.lime : Pistachio.green
         connection.foreground = muted
@@ -324,26 +339,38 @@ final class PistachioSidebar: PistachioCanvas {
         let head: CGFloat = compact ? 86 : (precision ? 117 : (tight ? 100 : 130))
         let footer: CGFloat = compact || precision ? 71 : 105
         let unit: CGFloat = 44
-        let gap: CGFloat = tight ? 6 : 17
-        let rowHeight = CGFloat(rows.count + 1) * unit + (showGroups ? gap + 56 : 0)
         let viewport = max(1, h - head - footer)
         scroll.place(inset, head, navWidth, viewport)
-        entries.place(0, 0, navWidth, max(viewport, rowHeight))
+        let pinned = rows.prefix(groupBreak).prefix { isFavorite($0.tag) }.count
+        let groups = [0..<pinned, pinned..<groupBreak, groupBreak..<rows.count]
         var y: CGFloat = 0
-        sectionA.isHidden = !showGroups
-        sectionB.isHidden = !showGroups
-        if showGroups { sectionA.place(12, 0, navWidth - 17, 26); y += 28 }
-        for (i, row) in rows.enumerated() {
-            if i == groupBreak && showGroups {
-                y += gap
-                sectionB.place(12, y, navWidth - 17, 26)
-                y += 28
+        for (index, group) in groups.enumerated() {
+            let heading = headings[index]
+            let collapsed = showGroups && folded.contains(index)
+            heading.isHidden = !showGroups || group.isEmpty
+            guard !group.isEmpty else { continue }
+            if y > 0 { y += tight ? 4 : 8 }
+            if showGroups {
+                heading.glyph = collapsed ? "chevron.right" : "chevron.down"
+                heading.setAccessibilityValue(collapsed ? "Свёрнуто" : "Развёрнуто")
+                heading.font = Pistachio.font(12, .semibold)
+                if index == 1 {
+                    let full = heading.toolTip ?? heading.title
+                    let width = (full as NSString).size(withAttributes: [.font: heading.font ?? NSFont.systemFont(ofSize: 12)]).width
+                    heading.title = width + 32 > navWidth ? "Пространство" : full
+                }
+                heading.place(0, y, navWidth, unit)
+                y += unit
             }
-            row.place(0, y, navWidth, unit)
-            y += unit
+            for row in rows[group] {
+                row.isHidden = collapsed && !row.active
+                if row.isHidden { continue }
+                row.place(0, y, navWidth, unit)
+                y += unit
+            }
         }
-        if groupBreak == rows.count { sectionB.isHidden = true }
-        more.place(0, y, navWidth, 44)
+        more.place(0, y, navWidth, unit)
+        entries.place(0, 0, navWidth, max(viewport, y + unit))
         wordmark.isHidden = compact
         logo.isHidden = compact
         logo.place(17, tight ? 49 : 64, 43, 43)

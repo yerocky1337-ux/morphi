@@ -18,6 +18,7 @@ struct PetFace {
     let eyes: [Eye]
     let mouth: CGPoint
     let mouthWidth: CGFloat
+    var detail: AvatarDetail?
 
     static let unmarked = PetFace(crop: CGRect(x: 0, y: 0, width: 1, height: 1),
                                   eyes: [], mouth: .zero, mouthWidth: 0)
@@ -50,6 +51,7 @@ final class LivingAvatarView: NSView {
     private let dots = CALayer()
     private(set) var conversation: Monitor.Conversation = .idle
     private let portrait = CALayer()
+    private var glints: [CALayer] = []
     private var lids: [CAShapeLayer] = []
     private var lashes: [CAShapeLayer] = []
     private var rims: [CAShapeLayer] = []
@@ -176,19 +178,21 @@ final class LivingAvatarView: NSView {
     // MARK: Образ и раскладка
 
     /// Ставит образ: картинку (с уже убранным фоном) и разметку лица.
-    func setOutfit(_ key: String, image source: NSImage) {
+    func setOutfit(_ key: String, image source: NSImage, preview: CustomOutfit? = nil) {
         if library != nil { clearFrameLibrary(); startLife() }
         var rect = NSRect(origin: .zero, size: source.size)
         guard let full = source.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return }
-        let custom = CustomOutfit.find(key)
+        let custom = preview ?? CustomOutfit.find(key)
         face = custom?.face(imageSize: CGSize(width: full.width, height: full.height)) ?? .unmarked
         let crop = CGRect(x: face.crop.minX * CGFloat(full.width), y: face.crop.minY * CGFloat(full.height),
                           width: face.crop.width * CGFloat(full.width), height: face.crop.height * CGFloat(full.height))
         let cropped = full.cropping(to: crop.integral) ?? full
         // Фон убираем после кадрирования: у некоторых образов по краям не небо.
         image = custom == nil ? (PetAssets.removeBackground(cropped) ?? cropped) : cropped
+        if let detail = face.detail, let original = image { image = detail.corrected(original) }
         stopVideoLoop()
         portrait.contents = image
+        lean.setAffineTransform(CGAffineTransform(rotationAngle: (face.detail?.rotation ?? 0) * .pi / 180))
         rebuildFace(skin: Self.skinColor(in: full, below: face.eyes.first))
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -508,6 +512,8 @@ final class LivingAvatarView: NSView {
     private func rebuildFace(skin: NSColor) {
         (lids + lashes + rims).forEach { $0.removeFromSuperlayer() }
         blushes.forEach { $0.removeFromSuperlayer() }
+        glints.forEach { $0.removeFromSuperlayer() }
+        glints = []
         lids = []; lashes = []; rims = []; blushes = []
         for _ in face.eyes {
             let lid = CAShapeLayer()
@@ -528,6 +534,14 @@ final class LivingAvatarView: NSView {
             lid.anchorPoint = CGPoint(x: 0.5, y: 0)
             lid.transform = CATransform3DMakeScale(1, 0.001, 1)
             portrait.insertSublayer(lid, below: mouth)
+            let clip = CALayer(), pupil = CALayer(), light = CALayer()
+            clip.mask = CAShapeLayer()
+            pupil.backgroundColor = NSColor.black.withAlphaComponent(0.52).cgColor
+            light.backgroundColor = NSColor.white.withAlphaComponent(0.85).cgColor
+            pupil.addSublayer(light)
+            clip.addSublayer(pupil)
+            portrait.insertSublayer(clip, below: lid)
+            glints.append(clip)
             lids.append(lid)
 
             let lash = CAShapeLayer()
@@ -561,6 +575,37 @@ final class LivingAvatarView: NSView {
             lid.bounds = CGRect(x: 0, y: 0, width: width, height: height)
             lid.position = CGPoint(x: center.x, y: center.y - height / 2)
             lid.path = CGPath(ellipseIn: lid.bounds, transform: nil)
+            let clip = glints[index]
+            clip.isHidden = true
+            let contour = face.detail?.points("eye" + String(index)).map(map) ?? []
+            if contour.count >= 4, let pupil = clip.sublayers?.first {
+                let path = CGMutablePath()
+                path.addLines(between: contour)
+                path.closeSubpath()
+                clip.frame = portrait.bounds
+                (clip.mask as? CAShapeLayer)?.path = path
+                clip.mask?.frame = clip.bounds
+                clip.isHidden = false
+                let diameter = min(width * 0.34, height * 0.65)
+                pupil.bounds = CGRect(x: 0,y: 0,width: diameter,height: diameter)
+                pupil.cornerRadius = diameter/2
+                if !Motion.off, pupil.animation(forKey: "saccade") == nil {
+                    let movement = CAKeyframeAnimation(keyPath: "position.x")
+                    movement.isAdditive = true
+                    movement.values = [0,0,0.42,0.38,0.43,0.4,-0.36,-0.33,0,0]
+                    movement.keyTimes = [0,0.18,0.2,0.27,0.32,0.59,0.61,0.74,0.76,1]
+                    movement.duration = 4.7
+                    movement.repeatCount = .infinity
+                    pupil.add(movement, forKey: "saccade")
+                }
+                pupil.position = face.detail?.points("pupil" + String(index)).first.map(map) ?? center
+                pupil.sublayers?.first?.frame = CGRect(x: diameter*0.2,y: diameter*0.18,width: diameter*0.24,height: diameter*0.24)
+                pupil.sublayers?.first?.cornerRadius = diameter*0.12
+                var local = CGAffineTransform(translationX: width/2,y: height/2).rotated(by: -eye.tilt)
+                    .translatedBy(x: -center.x,y: -center.y)
+                lid.path = path.copy(using: &local)
+                lid.position = CGPoint(x: center.x + sin(eye.tilt)*height/2, y: center.y - cos(eye.tilt)*height/2)
+            }
             lid.setAffineTransform(CGAffineTransform(rotationAngle: eye.tilt))
             applyLid(index, closed: lidClosedAmount)
 
@@ -618,7 +663,7 @@ final class LivingAvatarView: NSView {
         switch expression {
         case .normal: return 0
         case .happy: return 1
-        case .sleepy: return 0.55
+        case .sleepy: return min(0.94, 0.55 * (face.detail?.expression ?? 1))
         }
     }
 
@@ -640,6 +685,7 @@ final class LivingAvatarView: NSView {
             updateLashPath(index)
         }
         blushes.forEach { $0.opacity = new == .happy ? 1 : 0 }
+        if !face.eyes.isEmpty, face.detail?.contours != nil { applyMouth(mouthOpen, animated: true) }
         CATransaction.commit()
     }
 
@@ -683,7 +729,7 @@ final class LivingAvatarView: NSView {
         do {
             // Рот «полумесяцем»: верхняя губа почти ровная, нижняя — глубже, как в аниме.
             // Закрытый рот — тот же полумесяц нулевой высоты: так он смыкается плавно, а не пропадает.
-            let open = mouthOpen < 0.05 ? 0 : mouthOpen
+            let open = mouthOpen < 0.05 ? 0 : min(1, mouthOpen * (face.detail?.speech ?? 1))
             let w = rect.width * (0.45 + 0.25 * open)
             let h = rect.width * 0.32 * open
             let cx = rect.midX, top = rect.height * 0.2
@@ -691,7 +737,25 @@ final class LivingAvatarView: NSView {
             path.move(to: CGPoint(x: cx - w / 2, y: top))
             path.addQuadCurve(to: CGPoint(x: cx + w / 2, y: top), control: CGPoint(x: cx, y: top - h * 0.15))
             path.addQuadCurve(to: CGPoint(x: cx - w / 2, y: top), control: CGPoint(x: cx, y: top + h * 1.9))
-            mouth.path = path
+            if !face.eyes.isEmpty, let lips = face.detail?.points("inner"), lips.count >= 5 {
+                let angle = face.eyes.first?.tilt ?? 0
+                let origin = map(face.mouth)
+                let shape = CGMutablePath()
+                let scale: CGFloat = open < 0.32 ? 0.82 : open < 0.68 ? 0.58 : 1
+                let points = lips.map { point -> CGPoint in
+                    let p = map(point)
+                    let x = (p.x-origin.x)*cos(angle)+(p.y-origin.y)*sin(angle)
+                    let y = (p.y-origin.y)*cos(angle)-(p.x-origin.x)*sin(angle)
+                    let arch = max(0, 1 - pow(x/max(1,rect.width*0.45),2))
+                    let smile: CGFloat = expression == .happy ? (face.detail?.expression ?? 1) * 0.055 : 0
+                    let lift = rect.width * smile * (arch - 1)
+                    let v = lift + (y + arch * rect.width * (y < 0 ? -0.05 : 0.24))*max(open, smile)
+                    return CGPoint(x: cx + x*scale*cos(angle)-v*sin(angle), y: top + x*scale*sin(angle)+v*cos(angle))
+                }
+                shape.addLines(between: points)
+                shape.closeSubpath()
+                mouth.path = shape
+            } else { mouth.path = path }
         }
         CATransaction.commit()
     }
@@ -913,7 +977,7 @@ final class LivingAvatarView: NSView {
 
     private func updateTargets() {
         // Сидит на Доке — не вертится; встала — взгляд возвращается плавно, от нуля.
-        let calm = sitting || lean.animation(forKey: "sit") != nil
+        let calm = Motion.off || sitting || lean.animation(forKey: "sit") != nil
         gazeX.target = calm ? 0 : max(-1, min(1, gazeTarget.x))
         gazeY.target = calm ? 0 : max(-1, min(1, gazeTarget.y))
         mouthSpring.target = max(0, min(1, mouthTarget))
@@ -948,7 +1012,13 @@ final class LivingAvatarView: NSView {
         if !sitting, lean.animation(forKey: "sit") == nil {
             var transform = CATransform3DMakeTranslation(gazeX.value * 5, gazeY.value * 3, 0)
             transform = CATransform3DRotate(transform, -gazeX.value * 0.035, 0, 0, 1)
-            lean.transform = transform
+            let gain = face.detail?.expression ?? 1
+            for clip in glints where !clip.isHidden {
+                guard let pupil = clip.sublayers?.first else { continue }
+                let d = pupil.bounds.width * gain
+                pupil.setAffineTransform(CGAffineTransform(translationX: d*gazeX.value*0.24, y: d*gazeY.value*0.14))
+            }
+            lean.transform = CATransform3DRotate(transform, (face.detail?.rotation ?? 0) * .pi / 180, 0,0,1)
         }
         // Походка: наклон в сторону хода, на каждом шаге — чуть вверх и чуть вбок.
         let energy = walkEnergy.value
@@ -972,7 +1042,8 @@ final class LivingAvatarView: NSView {
         CATransaction.commit()
 
         // Рот: у фото — нарисованный, по кадрам экрана; у видео — настоящие кадры (они сами не чаще 11 в секунду).
-        let open = mouthSpring.value < 0.06 ? 0 : mouthSpring.value
+        let amplitude = max(mouthSpring.value, levelSpring.value * speakBlend.value * 0.55)
+        let open = amplitude < 0.06 ? 0 : amplitude
         if abs(open - shownMouth) > 0.004 || (open == 0 && shownMouth != 0) {
             shownMouth = open
             applyMouth(open, animated: false)
@@ -997,6 +1068,7 @@ final class LivingAvatarView: NSView {
     func startLife() {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let breathe = CABasicAnimation(keyPath: "transform.scale.y")
+        breathe.timeOffset = Double.random(in: 0...2.8)
         breathe.fromValue = 1.0
         breathe.toValue = 1.014
         breathe.duration = 3.2
@@ -1076,8 +1148,8 @@ final class LivingAvatarView: NSView {
         layer?.shadowOpacity = showsRoom ? 0.3 : 0
         // Без комнаты тень ложится по контуру самой Норы.
         portrait.masksToBounds = showsRoom
-        portrait.shadowColor = NSColor.black.cgColor
-        portrait.shadowOpacity = showsRoom ? 0 : 0.45
+        portrait.shadowColor = showsRoom ? (roomColors.first ?? NSColor.white.cgColor) : NSColor.black.cgColor
+        portrait.shadowOpacity = showsRoom ? 0.34 : 0.45
         portrait.shadowRadius = 10
         portrait.shadowOffset = CGSize(width: 0, height: -4)
         CATransaction.commit()

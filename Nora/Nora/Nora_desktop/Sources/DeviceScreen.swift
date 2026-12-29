@@ -691,7 +691,7 @@ final class DeviceScreen: ScreenView {
     private func apiEditor(_ existing: ApiConnection?, key prefill: String = "") {
         let alert = NSAlert()
         alert.messageText = existing == nil ? "Подключить API" : "API «\(existing!.name)»"
-        alert.informativeText = "Ключ хранится в защищённом файле ~/.nora/secrets.json. В адресе можно указать {key}, если ключ входит в адрес "
+        alert.informativeText = "Ключ хранится в связке ключей macOS. В адресе можно указать {key}, если ключ входит в адрес "
             + "(как у Telegram-бота). Заметка подскажет Норе, что умеет API."
         let width: CGFloat = 380
         // Поля сверху вниз; высота окна считается по ним, чтобы ничего не наезжало.
@@ -798,7 +798,7 @@ final class DeviceScreen: ScreenView {
         buttons.addArrangedSubview(makePillButton("Импорт…", symbol: "tray.and.arrow.down", height: 32,
                                                   target: self, action: #selector(importSettings)))
         add(buttons, spacing: 16)
-        add(makeFlowLabel("Ключ Claude хранится отдельно, в защищённом файле ~/.nora/secrets.json, и в копию не попадает. "
+        add(makeFlowLabel("Ключ Claude хранится отдельно, в связке ключей macOS, и в копию не попадает. "
                           + "Голоса Silero и Piper лежат в папке ~/.nora.",
                           font: Theme.text(11.5), color: Theme.textMuted), spacing: 0)
         body.arrangedSubviews.last?.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true

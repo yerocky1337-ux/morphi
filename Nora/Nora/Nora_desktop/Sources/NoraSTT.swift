@@ -11,7 +11,7 @@ enum NoraSTT {
 
     static let defaultBaseURL = "http://127.0.0.1:8000/v1"
 
-    /// Ключ движка лежит в ~/.nora/secrets.json, рядом с остальными ключами Норы.
+    /// Ключ движка лежит в связке ключей macOS, рядом с остальными ключами Норы.
     private static var store: KeychainStore { KeychainStore(service: "Nora Desktop · Речь") }
     private static let keyAccount = "gigaam"
 

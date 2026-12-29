@@ -35,7 +35,7 @@ final class ModernSpeechListener {
     private var volatileText = ""
     private var latestText = ""
 
-    init?(locale: Locale = Locale(identifier: "ru-RU"), recorder: WhisperSpeech.Recorder? = nil) {
+    init?(locale: Locale = SpeechLanguageStore.shared.appleLocale, recorder: WhisperSpeech.Recorder? = nil) {
         guard SpeechTranscriber.isAvailable else { return nil }
         whisperRecorder = recorder
         transcriber = SpeechTranscriber(locale: locale,
@@ -61,8 +61,9 @@ final class ModernSpeechListener {
     /// Готовит движок: при первом запуске скачивает языковую модель.
     /// Может занять время — вызывающий показывает статус.
     func prepare() async throws {
-        guard await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "ru-RU")) != nil else {
-            throw speechError("движок не поддерживает русский язык")
+        let locale = SpeechLanguageStore.shared.appleLocale
+        guard await SpeechTranscriber.supportedLocale(equivalentTo: locale) != nil else {
+            throw speechError("движок не поддерживает выбранный язык (\(locale.identifier))")
         }
         // Модель уже установлена? Тогда запроса не будет.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {

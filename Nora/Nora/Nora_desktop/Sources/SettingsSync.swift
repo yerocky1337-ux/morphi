@@ -89,9 +89,7 @@ enum SettingsSync {
         if url == nil, syncEnabled, let cloud = iCloudURL { targets.append(cloud) }
         var written = 0
         for target in targets {
-            try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
-                                                     withIntermediateDirectories: true)
-            if (try? data.write(to: target, options: .atomic)) != nil { written += 1 }
+            if (try? PrivateSecretsFile.replace(data, at: target)) != nil { written += 1 }
         }
         guard written > 0 else { return 0 }
         if url == nil {

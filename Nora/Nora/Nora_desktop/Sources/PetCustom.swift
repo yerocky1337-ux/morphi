@@ -27,6 +27,7 @@ struct CustomOutfit: Codable {
     var generatedSceneFrames: Bool?
     var preferredReferenceIndex: Int?
     var fps: Double?
+    var detail: AvatarDetail?
     var mouthTrack: [CGPoint]?
     /// Живой покой: столько подряд идущих кадров спокойного куска видео (папка idle) — играют по кругу.
     var idleCount: Int?
@@ -57,10 +58,10 @@ struct CustomOutfit: Codable {
         let full = subjectBox ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         // Видео: моргает человек на видео сам, рисуем только рот — он следует за лицом по кадрам.
         if isVideo {
-            return PetFace(crop: full, eyes: [], mouth: mouth ?? .zero, mouthWidth: mouthSize ?? 0)
+            return PetFace(crop: full, eyes: [], mouth: mouth ?? .zero, mouthWidth: mouthSize ?? 0, detail: detail)
         }
         guard let left = leftEye, let right = rightEye, let mouth else {
-            return PetFace(crop: full, eyes: [], mouth: .zero, mouthWidth: 0)
+            return PetFace(crop: full, eyes: [], mouth: .zero, mouthWidth: 0, detail: detail)
         }
         // Размеры глаз и рта — от расстояния между глазами, в пикселях картинки.
         let dx = (right.x - left.x) * imageSize.width, dy = (right.y - left.y) * imageSize.height
@@ -71,7 +72,7 @@ struct CustomOutfit: Codable {
         return PetFace(crop: full,
                        eyes: [PetFace.Eye(center: left, size: size, tilt: tilt),
                               PetFace.Eye(center: right, size: size, tilt: tilt)],
-                       mouth: mouth, mouthWidth: mouthSize ?? distance * 0.45 / imageSize.width)
+                       mouth: mouth, mouthWidth: mouthSize ?? distance * 0.45 / imageSize.width, detail: detail)
     }
 
     // MARK: Хранилище
@@ -158,6 +159,11 @@ struct CustomOutfit: Codable {
                 updated.mouth = face.mouth
                 updated.eyeSize = face.eyeSize
                 updated.mouthSize = face.mouthSize
+                if let contours = face.detail?.contours, updated.detail?.contours == outfit.detail?.contours {
+                    var detail = updated.detail ?? AvatarDetail()
+                    detail.contours = contours
+                    updated.detail = detail
+                }
             }
             updated.faceChecked = true
             list[index] = updated
@@ -204,6 +210,19 @@ struct CustomOutfit: Codable {
                           width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
         }
         let eyes = [box(eyeA), box(eyeB)].sorted { $0.midX < $1.midX }
+        let first = box(eyeA).midX < box(eyeB).midX
+        var detail = outfit.detail ?? AvatarDetail()
+        let regions: [String: VNFaceLandmarkRegion2D?] = [
+            "eye0": first ? eyeA : eyeB, "eye1": first ? eyeB : eyeA,
+            "pupil0": first ? landmarks.leftPupil : landmarks.rightPupil,
+            "pupil1": first ? landmarks.rightPupil : landmarks.leftPupil,
+            "brow0": first ? landmarks.leftEyebrow : landmarks.rightEyebrow,
+            "brow1": first ? landmarks.rightEyebrow : landmarks.leftEyebrow,
+            "lips": lips, "inner": landmarks.innerLips, "nose": landmarks.nose, "oval": landmarks.faceContour]
+        detail.contours = regions.compactMapValues { region in
+            region?.pointsInImage(imageSize: size).map { CGPoint(x: $0.x / size.width, y: 1 - $0.y / size.height) }
+        }
+        updated.detail = detail
         let mouth = box(lips)
         updated.leftEye = CGPoint(x: eyes[0].midX, y: eyes[0].midY)
         updated.rightEye = CGPoint(x: eyes[1].midX, y: eyes[1].midY)
@@ -256,12 +275,16 @@ final class FaceSetupWindow: NSWindowController, NSWindowDelegate {
     private let hint = makeLabel("", font: Theme.text(14, .semibold))
     private var done: NSButton?
     private static let steps = ["Щёлкните по её левому глазу (слева на картинке)",
-                                "Теперь по правому глазу", "И по середине рта", "Готово, можно сохранить"]
+                                "Теперь по правому глазу", "И по середине рта", "Перетащите точки глаз, век и рта, затем сохраните"]
 
     init(outfit: CustomOutfit, completion: @escaping () -> Void) {
         self.outfit = outfit
         self.completion = completion
         canvas = FaceCanvas(image: NSImage(contentsOf: outfit.displayURL) ?? NSImage())
+        if let l = outfit.leftEye, let r = outfit.rightEye, let m = outfit.mouth {
+            canvas.points = [l,r,m]
+            canvas.detail = outfit.detail
+        }
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 720),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = "Лицо образа «\(outfit.title)»"
@@ -302,6 +325,7 @@ final class FaceSetupWindow: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func reset() {
+        canvas.detail?.contours = nil
         canvas.points = []
         update()
     }
@@ -312,6 +336,7 @@ final class FaceSetupWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func saveFace() {
         guard canvas.points.count == 3 else { return }
+        outfit.detail?.contours = canvas.detail?.contours
         outfit.leftEye = canvas.points[0]
         outfit.rightEye = canvas.points[1]
         outfit.mouth = canvas.points[2]
@@ -329,6 +354,8 @@ final class FaceSetupWindow: NSWindowController, NSWindowDelegate {
 /// Картинка, по которой щёлкают: точки хранятся в долях картинки.
 private final class FaceCanvas: NSView {
 
+    var detail: AvatarDetail?
+    private var drag: (String, Int)?
     let image: NSImage
     var points: [CGPoint] = [] { didSet { needsDisplay = true; onChange?() } }
     var onChange: (() -> Void)?
@@ -355,6 +382,13 @@ private final class FaceCanvas: NSView {
         NSColor(calibratedWhite: 0.5, alpha: 0.15).setFill()
         bounds.fill()
         image.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSColor.cyan.setFill()
+        for key in ["eye0","eye1"] {
+            for p in detail?.points(key) ?? [] {
+                NSBezierPath(ovalIn: CGRect(x: imageRect.minX + p.x * imageRect.width - 3,
+                    y: imageRect.minY + p.y * imageRect.height - 3, width: 6, height: 6)).fill()
+            }
+        }
         let colors = [NSColor.systemPink, NSColor.systemPink, NSColor.systemYellow]
         for (index, point) in points.enumerated() {
             let rect = imageRect
@@ -366,8 +400,33 @@ private final class FaceCanvas: NSView {
         }
     }
 
+    override func mouseDragged(with event: NSEvent) {
+        guard let (key,i) = drag else { return }
+        let m = convert(event.locationInWindow, from: nil), r = imageRect
+        guard r.contains(m) else { return }
+        let p = CGPoint(x: (m.x-r.minX)/r.width, y: (m.y-r.minY)/r.height)
+        if key.isEmpty {
+            let old = points[i]
+            for k in (i == 2 ? ["inner","lips"] : ["eye"+String(i),"pupil"+String(i)]) {
+                let moved = detail?.points(k).map { CGPoint(x: $0.x+p.x-old.x, y: $0.y+p.y-old.y) }
+                detail?.contours?[k] = moved
+            }
+            points[i] = p
+        } else { detail?.contours?[key]?[i] = p }
+        needsDisplay = true
+    }
+
     override func mouseDown(with event: NSEvent) {
-        guard points.count < 3 else { return }
+        drag = nil
+        let mouse = convert(event.locationInWindow, from: nil)
+        var nearest: CGFloat = 12
+        for key in ["", "eye0", "eye1"] {
+            for (i,p) in (key.isEmpty ? points : detail?.points(key) ?? []).enumerated() {
+                let d = hypot(mouse.x - imageRect.minX - p.x * imageRect.width, mouse.y - imageRect.minY - p.y * imageRect.height)
+                if d < nearest { nearest = d; drag = (key,i) }
+            }
+        }
+        guard drag == nil, points.count < 3 else { return }
         let location = convert(event.locationInWindow, from: nil)
         let rect = imageRect
         guard rect.contains(location) else { return }

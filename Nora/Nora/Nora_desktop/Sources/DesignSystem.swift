@@ -66,16 +66,59 @@ enum DesignSystem {
         }
     }
 
-    static let canvas = SemanticColor(color: .windowBackgroundColor, tone: Tone(0xEEF0F2, 0x151719, studio: 0x171C2A, pistachio: (0xFDFEFB, 0x1A1E1A)))
-    static let canvasHighlight = SemanticColor(color: .underPageBackgroundColor, tone: Tone(0xF5F6F7, 0x1C1F22, studio: 0x1D2231, pistachio: (0xF0F3EB, 0x222722)))
-    static let surface = SemanticColor(color: .controlBackgroundColor, tone: Tone(0xFCFCFD, 0x202327, studio: 0x212635, pistachio: (0xFFFFFF, 0x252A25)))
-    static let raised = SemanticColor(color: .textBackgroundColor, tone: Tone(0xF5F7F9, 0x2B3035, studio: 0x2A3040, pistachio: (0xF0F3EB, 0x303730)))
-    static let ink = SemanticColor(color: .labelColor)
+    static let canvas = SemanticColor(color: .windowBackgroundColor, tone: Tone(0xF4F3EF, 0x151719, studio: 0x171C2A, pistachio: (0xFAFCF7, 0x151E1A)))
+    static let canvasHighlight = SemanticColor(color: .underPageBackgroundColor, tone: Tone(0xFAF9F6, 0x1C1F22, studio: 0x1D2231, pistachio: (0xEAF2E4, 0x1C2A23)))
+    static let surface = SemanticColor(color: .controlBackgroundColor, tone: Tone(0xFFFEFC, 0x202327, studio: 0x212635, pistachio: (0xFFFFFF, 0x202E27)))
+    static let raised = SemanticColor(color: .textBackgroundColor, tone: Tone(0xEFEFEB, 0x2B3035, studio: 0x2A3040, pistachio: (0xEAF2E4, 0x2A3930)))
+    static let ink = SemanticColor(color: .labelColor, tone: Tone(0x222724, 0xF3F4EF))
     // Keep the system's secondary tone legible on opaque panels in light and dark appearances.
-    static let secondaryInk = SemanticColor(color: .secondaryLabelColor, minimumOpacity: 0.64)
+    static let secondaryInk = SemanticColor(color: .secondaryLabelColor, minimumOpacity: 0.85, tone: Tone(0x484F4C, 0xCFD5D1))
     static let separator = SemanticColor(color: .separatorColor)
-    static let accent = Tone(0x196779, 0x91D2E0, studio: 0xCDBEF1, pistachio: (0x46682C, 0xA8D575))
+    static let accent = Tone(0x135C66, 0x91D2E0, studio: 0xCDBEF1, pistachio: (0x245B38, 0xA5DF99))
     static let accentInk = Tone(0xFFFFFF, 0x172C32, studio: 0x21153D, pistachio: (0xFFFFFF, 0x203015))
+
+    static let muted = Tone(0x525A56, 0xBEC7C1)
+    static let selection = Tone(0xDCECEE, 0x253D42, studio: 0x37334B, pistachio: (0xD5EDCE, 0x284530))
+    static let success = Tone(0x245B39, 0x9EDBB5)
+    static let warning = Tone(0x734807, 0xF6CA7C)
+    static let danger = Tone(0x902824, 0xFFB2AC)
+    static let info = Tone(0x225788, 0xABCEFA)
+    static let focus = accent
+    // Keep small text at full strength. Only the button face and outline are softened.
+    static let buttonFace = Tone(0x246D76, 0x7CC4CF, studio: 0xBAABE8, pistachio: (0x407746, 0x94C98B))
+    static var outlineOpacity: CGFloat { increasedContrast ? 1 : 0.62 }
+    static let overlay = raised
+    static let hover: CGFloat = 0.055
+    static let pressed: CGFloat = 0.10
+
+    enum ButtonRole {
+        case primary, secondary, ghost, danger, selected
+
+        func colors(light: Bool, hovered: Bool = false, down: Bool = false) -> (fill: NSColor, ink: NSColor) {
+            let background: NSColor
+            let label: NSColor
+            switch self {
+            case .primary:
+                background = (increasedContrast ? accent : buttonFace).resolve(light)
+                label = accentInk.resolve(light)
+            case .secondary, .ghost:
+                background = self == .ghost ? .clear : raised.resolve(light)
+                label = ink.resolve(light)
+            case .danger:
+                background = surface.resolve(light)
+                label = DesignSystem.danger.resolve(light)
+            case .selected:
+                background = selection.resolve(light)
+                label = accent.resolve(light)
+            }
+            let amount = down ? pressed : hovered ? hover : 0
+            guard amount > 0 else { return (background, label) }
+            if self == .ghost { return (label.withAlphaComponent(amount), label) }
+            // Keep the text opaque even over tinted glass.
+            let shade = light ? NSColor.black : NSColor.white
+            return (background.blended(withFraction: amount, of: shade) ?? background, label)
+        }
+    }
 
     enum Spacing {
         static let half: CGFloat = 4

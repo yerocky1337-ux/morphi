@@ -109,6 +109,7 @@ enum QuickNora {
     }
 
     static func show() {
+        guard !AppLock.shared.isLocked else { return }
         let panel = self.panel ?? QuickPanel()
         self.panel = panel
         panel.present()
@@ -347,7 +348,7 @@ final class QuickPanel: NSPanel, NSTextFieldDelegate {
         reviewingTelegram = true
         let accepted = alert.runModal() == .alertSecondButtonReturn
         reviewingTelegram = false
-        guard accepted else { return }
+        guard accepted, !AppLock.shared.isLocked else { return }
         guard QuickNora.telegramWindowRequest?.id == request.id else {
             hint.stringValue = "Поручение отменено или истекло."
             refreshTelegramRequest()
@@ -403,6 +404,7 @@ final class QuickPanel: NSPanel, NSTextFieldDelegate {
     }
 
     @objc private func submit() {
+        guard !AppLock.shared.isLocked else { return }
         let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         let command = text.lowercased().trimmingCharacters(in: .punctuationCharacters)

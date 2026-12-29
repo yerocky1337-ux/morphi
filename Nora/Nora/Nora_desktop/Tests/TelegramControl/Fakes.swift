@@ -24,6 +24,7 @@ final class Monitor {
     var shopping: [ShopItem] = []
     var alarms: [AlarmItem] = []
     var events: [EventItem] = []
+    var noteSaveError: String?
     func addNote(_ value: String) { notes.insert(value, at: 0) }
     func removeNote(at index: Int) { notes.remove(at: index) }
     func addShopItem(_ value: String) { shopping.append(ShopItem(name: value)) }

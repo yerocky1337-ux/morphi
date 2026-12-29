@@ -337,20 +337,42 @@ final class Monitor {
     private var player: LocalPlayer?
     private(set) var openedFileName: String?
     /// Полный путь открытого файла: нужен, чтобы добавить трек в избранное.
-    private(set) var openedFileURL: URL?
+    private var playbackRevision: UInt64 = 0
+    private(set) var openedFileURL: URL? { didSet { playbackRevision &+= 1 } }
 
     /// Очередь плейлиста: пути треков. Если непусто — играем по очереди,
     /// и nextTrack/конец трека переводят на следующий элемент.
     private var playlistQueue: [String] = []
     private var playlistIndex = 0
     /// Имя плейлиста, который сейчас играет (для подписи).
-    private(set) var playlistName: String?
+    private(set) var playlistName: String? { didSet { radioActive = false } }
+    private var radioActive = false
+    private(set) var recentMusic: [String] = []
+    private func rememberMusic(_ path: String) {
+        recentMusic.removeAll { $0 == path }
+        recentMusic.insert(path, at: 0)
+        if recentMusic.count > 30 { recentMusic.removeLast() }
+    }
+
+    func shuffleUpcoming() {
+        guard playlistIndex < playlistQueue.count else { return }
+        playlistQueue[playlistIndex...].shuffle()
+        notifyObservers()
+    }
+
+    func importMatched(_ tracks: [PlaylistTrack]) -> String {
+        let id = UUID().uuidString
+        playlists.insert(Playlist(id: id, name: "Из списка", tracks: tracks), at: 0)
+        savePlaylists()
+        notifyObservers()
+        return id
+    }
 
     /// Следующий трек сервиса начать переходом поверх затихающего.
     private var crossfadeNext = false
 
     /// Трек сервиса (Яндекс Музыка, Spotify, SoundCloud), который играет в Норе через их плеер.
-    private(set) var remoteTrackPath: String?
+    private(set) var remoteTrackPath: String? { didSet { playbackRevision &+= 1 } }
     private var playingLink: String?
 
     /// Откуда то, что сейчас играет: Music/Spotify, сервис в Норе или файл; nil — ничего не открыто.
@@ -626,6 +648,7 @@ final class Monitor {
         var unavailable: Bool?
         var alternate: MusicVersion?
         var preferOriginal: Bool?
+        var album: String?
 
         var versionQuery: MusicVersion.Query {
             MusicVersion.Query(title:displayName,artist:artist ?? "",seconds:duration ?? 0)
@@ -640,7 +663,8 @@ final class Monitor {
         var skipInQueue: Bool { disliked || (unavailable == true && explicitPlayback == nil) }
 
         init(path: String, displayName: String, liked: Bool = false, disliked: Bool = false,
-             artist: String? = nil, duration: Double? = nil, coverURL: String? = nil) {
+             artist: String? = nil, duration: Double? = nil, coverURL: String? = nil, album: String? = nil) {
+            self.album = album
             self.path = path
             self.displayName = displayName
             self.liked = liked
@@ -909,18 +933,20 @@ final class Monitor {
     }
 
     /// Исполнитель и длительность из тегов аудиофайла.
-    static func trackMetadata(_ url: URL) -> (artist: String?, duration: Double?) {
+    static func trackMetadata(_ url: URL) -> (artist: String?, duration: Double?, album: String?) {
         let asset = AVURLAsset(url: url)
         var artist: String?
         var duration: Double?
+        var album: String?
         for item in asset.commonMetadata {
+            if item.commonKey == .commonKeyAlbumName { album = item.stringValue }
             if item.commonKey == .commonKeyArtist, let v = item.value as? String {
                 artist = v
             }
         }
         let seconds = CMTimeGetSeconds(asset.duration)
         if seconds.isFinite, seconds > 0 { duration = seconds }
-        return (artist, duration)
+        return (artist, duration, album)
     }
 
     /// Добавляет трек (файл) в плейлист по индексу.
@@ -931,13 +957,25 @@ final class Monitor {
         let name = title ?? url.deletingPathExtension().lastPathComponent
         let meta = Monitor.trackMetadata(url)
         playlists[index].tracks.append(PlaylistTrack(path: url.path, displayName: name,
-                                                     artist: artist ?? meta.artist, duration: meta.duration))
+                                                     artist: artist ?? meta.artist, duration: meta.duration, album: meta.album))
         savePlaylists()
         logCommand("Плейлист: трек +\(name)")
         return "Добавлен трек: \(name)"
     }
 
     @discardableResult
+    func appendAlbum(_ tracks: [PlaylistTrack], to id: String) -> String {
+        guard !AppLock.shared.isLocked,
+              let index = playlists.firstIndex(where: { $0.id == id && !$0.isImported })
+        else { return "Плейлист недоступен." }
+        let fresh = MusicImportPlan.newTracks(tracks, in: playlists[index])
+        guard !fresh.isEmpty else { return "Все треки уже в плейлисте." }
+        playlists[index].tracks.append(contentsOf: fresh)
+        savePlaylists()
+        notifyObservers()
+        return "Добавлено в «\(playlists[index].name)» · \(fresh.count)"
+    }
+
     func copyTrackToPlaylist(_ track: PlaylistTrack, at index: Int) -> String {
         guard playlists.indices.contains(index), !playlists[index].isImported else { return "Выберите свой плейлист." }
         guard !playlists[index].tracks.contains(where: { $0.path == track.path }) else { return "Трек уже есть в плейлисте." }
@@ -1159,7 +1197,7 @@ final class Monitor {
             }
         case .off:
             // Очередь без повтора доигрывается до конца: в ней могут быть треки «играть следующим».
-            if !playlistQueue.isEmpty, playlistIndex < playlistQueue.count {
+            if !playlistQueue.isEmpty, radioActive || playlistIndex < playlistQueue.count {
                 _ = advanceInQueue()
             } else {
                 isPlaying = false
@@ -1198,6 +1236,10 @@ final class Monitor {
         openedFileURL = nil
         externalSource = nil
         remoteTrackPath = path
+        service.onStarted = { [weak self] in
+            guard let self, self.remoteTrackPath == path else { return }
+            self.rememberMusic(path)
+        }
         playingLink = actualLink
         trackAlbum = ""
         trackTitle = edition?.title ?? track?.displayName ?? "Трек"
@@ -1251,10 +1293,29 @@ final class Monitor {
             self.remoteTrackPath = nil
             self.playingLink = nil
             self.isPlaying = false
+            guard !AppLock.shared.isLocked else { return }
             if edition != nil {
                 self.toast("Версия Explicit недоступна. Пробую исходную запись.")
                 _ = self.playRemote(path,original:true)
                 return
+            }
+            if let track, let local = MusicImportPlan.replacement(track,in:self.playlists),
+               FileManager.default.isReadableFile(atPath:local.path) {
+                let revision = self.playlistRevision, playback = self.playbackRevision
+                let dialog = NSAlert()
+                dialog.messageText = "Сервис недоступен. Включить файл с Mac?"
+                dialog.informativeText = MusicImport.textList([local]) + "\n" + local.path
+                dialog.addButton(withTitle:"Играть локально")
+                dialog.addButton(withTitle:"Открыть сервис")
+                dialog.addButton(withTitle:"Отмена")
+                let answer = dialog.runModal()
+                guard !AppLock.shared.isLocked, self.currentTrackPath == nil,
+                      self.playlistRevision == revision, self.playbackRevision == playback,
+                      answer == .alertFirstButtonReturn || answer == .alertSecondButtonReturn else { return }
+                if answer == .alertFirstButtonReturn {
+                    self.toast("Файл с Mac · " + self.playFile(at:URL(fileURLWithPath:local.path)))
+                    return
+                }
             }
             self.toast("Трек не заиграл в Норе. Открываю страницу сервиса.")
             MusicImport.service(for: path)?.open(path)
@@ -1269,7 +1330,7 @@ final class Monitor {
             if let path = remoteTrackPath { _ = playRemote(path) }
         case .all, .off:
             // Плейлист из сервиса идёт дальше по очереди, как в самом сервисе.
-            if !playlistQueue.isEmpty, repeatMode == .all || playlistIndex < playlistQueue.count {
+            if !playlistQueue.isEmpty, radioActive || repeatMode == .all || playlistIndex < playlistQueue.count {
                 _ = advanceInQueue()
             } else {
                 isPlaying = false
@@ -1530,6 +1591,7 @@ final class Monitor {
             trackDuration = max(fresh.duration, 1)
             trackPosition = 0
             fresh.play()
+            rememberMusic(url.path)
             isPlaying = true
             logCommand("Плеер: открыт файл " + url.lastPathComponent)
             toast("Играет: " + url.lastPathComponent)
@@ -1697,6 +1759,20 @@ final class Monitor {
     /// Запускает плейлист по индексу с начала очереди. Сообщает тост поэтому
     /// возвращает строку, как playFile.
     @discardableResult
+    func playMusicPage(_ tracks: [PlaylistTrack], name: String) -> String {
+        let known = Set(playlists.flatMap { $0.tracks.map(\.path) })
+        let paths = tracks.enumerated().compactMap { index, track in
+            known.contains(track.path) && (index == 0 || !track.skipInQueue) ? track.path : nil
+        }
+        guard !paths.isEmpty else { return "Сначала добавьте запись в медиатеку" }
+        moodRequest = nil
+        radioActive = false
+        playlistName = name
+        playlistQueue = paths
+        playlistIndex = 0
+        return advanceInQueue()
+    }
+
     func playPlaylist(at index: Int, startingAt start: Int = 0) -> String {
         moodRequest = nil
         guard playlists.indices.contains(index), !playlists[index].tracks.isEmpty else {
@@ -1866,6 +1942,13 @@ final class Monitor {
     private func advanceInQueue() -> String {
         guard !playlistQueue.isEmpty else { return "Плейлист пуст." }
         if playlistIndex >= playlistQueue.count {
+            if radioActive {
+                let last = playlistQueue.last
+                playlistQueue.shuffle()
+                if playlistQueue.first == last, let other = playlistQueue.firstIndex(where: { $0 != last }) {
+                    playlistQueue.swapAt(0, other)
+                }
+            }
             playlistIndex = 0
         }
         let path = playlistQueue[playlistIndex]
@@ -1927,7 +2010,7 @@ final class Monitor {
             // Сразу включаем первое похожее — раньше кнопка только тихо меняла очередь и казалась сломанной.
             playlistQueue = [current] + order
             playlistIndex = 1
-            playlistName = "Волна"
+            playlistName = "Волна"; radioActive = true
             logCommand("Волна: " + (artist ?? "мой вкус"))
             _ = advanceInQueue()
             return "Волна по «\(seedTrack?.displayName ?? "этому треку")», играет похожее"
@@ -1935,7 +2018,7 @@ final class Monitor {
             playlistQueue = order
         }
         playlistIndex = 0
-        playlistName = "Волна"
+        playlistName = "Волна"; radioActive = true
         logCommand("Волна: " + (artist ?? "мой вкус"))
         _ = advanceInQueue()
         return seedTrack.map { "Волна по «\($0.displayName)»" } ?? "Волна по вашему вкусу"
@@ -1962,7 +2045,7 @@ final class Monitor {
                 guard !order.isEmpty else { self.toast("Добавьте треки в медиатеку, чтобы включить поток."); return }
                 self.playlistQueue = order
                 self.playlistIndex = 0
-                self.playlistName = "Моя волна"
+                self.playlistName = "Моя волна"; self.radioActive = true
                 self.logCommand("Мой поток")
                 self.toast(self.advanceInQueue())
             }
@@ -1977,7 +2060,7 @@ final class Monitor {
         guard !order.isEmpty else { return "Для «Моей волны» нужны треки в плейлистах Норы." }
         playlistQueue = order
         playlistIndex = 0
-        playlistName = "Моя волна"
+        playlistName = "Моя волна"; radioActive = true
         logCommand("Моя волна")
         _ = advanceInQueue()
         return "Моя волна по вашим трекам"
@@ -2040,7 +2123,8 @@ final class Monitor {
         let from = playlistIndex + offset, to = from + step
         guard offset >= 0, playlistQueue.indices.contains(from), playlistQueue.indices.contains(to),
               to >= playlistIndex else { return }
-        playlistQueue.swapAt(from, to)
+        let moved = playlistQueue.remove(at: from)
+        playlistQueue.insert(moved, at: to)
         notifyObservers()
     }
 
@@ -2054,6 +2138,7 @@ final class Monitor {
 
     /// Очистить то, что ещё не играло.
     func clearUpNext() {
+        radioActive = false
         guard playlistIndex < playlistQueue.count else { return }
         playlistQueue.removeSubrange(playlistIndex...)
         notifyObservers()
@@ -2670,7 +2755,7 @@ final class Monitor {
     // MARK: - Заметки
 
     private var noteLibrary = NoteLibrary()
-    private var notesReadOnly = false
+    private(set) var notesReadOnly = false
     private(set) var noteSaveError: String?
     var noteDocuments: [NoteDocument] { noteLibrary.documents }
     var noteFolders: [String] { noteLibrary.folders }
@@ -2706,6 +2791,7 @@ final class Monitor {
     }
 
     func addNote(_ text: String) {
+        guard !notesReadOnly else { return }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
         noteLibrary.documents.insert(NoteDocument(text: value), at: 0)
@@ -2714,6 +2800,7 @@ final class Monitor {
     }
 
     func removeNote(at index: Int) {
+        guard !notesReadOnly else { return }
         guard noteLibrary.active.indices.contains(index) else { return }
         let document = noteLibrary.active[index]
         noteLibrary.trash(document.id)
@@ -2729,6 +2816,7 @@ final class Monitor {
     }
 
     func updateNoteDocument(_ id: UUID, text: String, richText: Data?) {
+        guard !notesReadOnly else { return }
         guard let index = noteLibrary.documents.firstIndex(where: { $0.id == id && $0.deleted == nil }) else { return }
         guard noteLibrary.documents[index].text != text || noteLibrary.documents[index].richText != richText else { return }
         noteLibrary.documents[index].text = text
@@ -2738,6 +2826,7 @@ final class Monitor {
     }
 
     func setNoteFolder(_ id: UUID, folder: String?) {
+        guard !notesReadOnly else { return }
         guard let index = noteLibrary.documents.firstIndex(where: { $0.id == id && $0.deleted == nil }),
               folder.map(noteLibrary.folders.contains) ?? true else { return }
         noteLibrary.documents[index].folder = folder
@@ -2745,26 +2834,30 @@ final class Monitor {
     }
 
     func setNotePinned(_ id: UUID, pinned: Bool) {
+        guard !notesReadOnly else { return }
         guard let index = noteLibrary.documents.firstIndex(where: { $0.id == id && $0.deleted == nil }) else { return }
         noteLibrary.documents[index].pinned = pinned
         saveNotes()
     }
 
     func addNoteFolder(_ name: String) {
+        guard !notesReadOnly else { return }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean.count <= 80, !noteLibrary.folders.contains(clean) else { return }
         noteLibrary.folders.append(clean)
         saveNotes()
     }
 
-    func removeNoteFolder(_ name: String) { noteLibrary.removeFolder(name); saveNotes() }
-    func restoreNote(_ id: UUID) { noteLibrary.restore(id); saveNotes() }
+    func removeNoteFolder(_ name: String) { guard !notesReadOnly else { return }; noteLibrary.removeFolder(name); saveNotes() }
+    func restoreNote(_ id: UUID) { guard !notesReadOnly else { return }; noteLibrary.restore(id); saveNotes() }
     func permanentlyDeleteNote(_ id: UUID) {
+        guard !notesReadOnly else { return }
         noteLibrary.documents.removeAll { $0.id == id && $0.deleted != nil }
         saveNotes()
     }
 
     func discardEmptyNote(at index: Int) {
+        guard !notesReadOnly else { return }
         guard noteLibrary.active.indices.contains(index) else { return }
         let document = noteLibrary.active[index]
         guard document.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, document.richText == nil else { return }
@@ -2773,12 +2866,14 @@ final class Monitor {
     }
 
     func addEmptyNote() {
+        guard !notesReadOnly else { return }
         noteLibrary.documents.insert(NoteDocument(text: ""), at: 0)
         saveNotes()
     }
 
     @discardableResult
-    func addNote(text: String) -> UUID {
+    func addNote(text: String) -> UUID? {
+        guard !notesReadOnly else { return nil }
         let document = NoteDocument(text: text)
         noteLibrary.documents.insert(document, at: 0)
         saveNotes()
@@ -2958,6 +3053,9 @@ final class Monitor {
         var due: Date
         var done: Bool = false
         var weekly: ReminderSchedule.Weekly?
+        // Старые и самостоятельные напоминания не связываем по совпадению текста.
+        var todoID: String?
+        var pausedByTodo: Bool?
     }
     private(set) var reminders: [ReminderItem] = []
 
@@ -3195,10 +3293,10 @@ final class Monitor {
         toast("Напомню в \(formatter.string(from: item.due)): " + value)
     }
 
-    func addReminder(_ text: String, at date: Date, weekly: ReminderSchedule.Weekly? = nil) {
+    func addReminder(_ text: String, at date: Date, weekly: ReminderSchedule.Weekly? = nil, todoID: String? = nil) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        let item = ReminderItem(id: UUID().uuidString, text: value, due: date, weekly: weekly)
+        let item = ReminderItem(id: UUID().uuidString, text: value, due: date, weekly: weekly, todoID: todoID)
         reminders.append(item)
         saveReminders()
         logCommand("Напоминание: " + value)
@@ -3217,6 +3315,10 @@ final class Monitor {
     func setReminderDone(_ index: Int, _ done: Bool) {
         guard reminders.indices.contains(index) else { return }
         let now = Date()
+        if !done, reminders[index].pausedByTodo == true {
+            toast("Сначала откройте задачу и укажите срок")
+            return
+        }
         if !done && reminders[index].due <= now {
             guard let next = reminders[index].weekly?.next(after: now) else {
                 toast("Срок уже прошёл. Создайте напоминание заново")
@@ -3278,6 +3380,28 @@ final class Monitor {
               let encoded = try? JSONEncoder().encode(next),
               let restored = try? JSONDecoder().decode(ReminderItem.self, from: encoded),
               restored.weekly == schedule, restored.due == next.due else { return false }
+        guard Self.isDemo else { return false }
+        let count = reminders.count
+        _ = savePlannedTask("завтра в 10 забрать заказ")
+        guard reminders.count == count + 1, let id = reminders.last?.todoID else { return false }
+        let due = Date().addingTimeInterval(7200)
+        editTodo(id, text: "Заказ", due: due, priority: 1)
+        guard reminders.last?.text == "Заказ", reminders.last?.due == due else { return false }
+        addReminder("Заказ", at: due)
+        func linked() -> ReminderItem? { reminders.first { $0.todoID == id } }
+        for completed in [true, false] {
+            guard let index = todos.firstIndex(where: { $0.id == id }) else { return false }
+            toggleTodo(index, done: completed)
+            guard linked()?.done == completed else { return false }
+        }
+        editTodo(id, text: "Заказ", due: nil, priority: 1)
+        guard linked()?.done == true else { return false }
+        editTodo(id, text: "Заказ", due: due, priority: 1)
+        guard let index = todos.firstIndex(where: { $0.id == id }) else { return false }
+        removeTodo(index)
+        guard linked() == nil, reminders.last?.text == "Заказ", reminders.last?.done == false,
+              undo() != nil, linked()?.done == false, linked()?.due == due else { return false }
+        print("PASS: linked task reminder, edit, complete, reopen, clear date, delete and undo")
         print("PASS: reminder preview, local and Telegram drafts, weekly advance, old and new storage")
         return true
     }
@@ -4201,6 +4325,42 @@ final class Monitor {
     /// Умная память: что Нора знает о человеке (см. Memory.swift).
     var memoryItems: [MemoryItem] = []
     var memoryStorageUnreadable = false
+    let memorySummaryEngine = MemorySummaryEngine()
+    var memorySummarySettings = MemorySummarySettings() {
+        didSet {
+            memorySummaryEngine.settings = memorySummarySettings
+            if let data = try? JSONEncoder().encode(memorySummarySettings) {
+                defaults.set(data, forKey: "nora_memory_summary_settings")
+            }
+        }
+    }
+    private(set) var lastMemorySummaryAddedIDs: [String] = []
+
+    func loadMemorySummarySettings() {
+        if let data = defaults.data(forKey: "nora_memory_summary_settings"),
+           let decoded = try? JSONDecoder().decode(MemorySummarySettings.self, from: data) {
+            memorySummarySettings = decoded
+        }
+    }
+
+    func proposeMemorySummaryIfNeeded(chatID: String, turns: [MemorySummaryTurn]) -> MemorySummaryProposal? {
+        guard !Monitor.isDemo, !memoryStorageUnreadable else { return nil }
+        return memorySummaryEngine.propose(chatID: chatID, turns: turns, existing: memoryItems)
+    }
+
+    func applyMemorySummary(_ proposal: MemorySummaryProposal) {
+        let result = memorySummaryEngine.apply(proposal, into: memoryItems)
+        memoryItems = result.updated
+        lastMemorySummaryAddedIDs = result.addedIDs
+        saveMemoryItems()
+    }
+
+    func undoLastMemorySummary() {
+        guard !lastMemorySummaryAddedIDs.isEmpty else { return }
+        memoryItems = memorySummaryEngine.undo(addedIDs: lastMemorySummaryAddedIDs, from: memoryItems)
+        lastMemorySummaryAddedIDs = []
+        saveMemoryItems()
+    }
 
     /// Перечитывает факты о владельце из настроек.
     func refreshOwnerFacts() {
@@ -4656,7 +4816,7 @@ final class Monitor {
             if music == "wave" {
                 _ = startWave()
             } else if let index = playlists.firstIndex(where: { $0.id == music }) {
-                playPlaylist(at: index, startingAt: shuffleEnabled ? Int.random(in: 0..<max(1, playlists[index].tracks.count)) : 0)
+                _ = playPlaylist(at: index, startingAt: shuffleEnabled ? Int.random(in: 0..<max(1, playlists[index].tracks.count)) : 0)
             } else {
                 _ = startWave()
             }
@@ -4742,6 +4902,12 @@ final class Monitor {
         var priority: Int = 1
         var done: Bool = false
         var completedAt: Date? = nil
+        var repeatRule: TodoRepeatRule? = nil
+        var project: String? = nil
+    }
+
+    var todoProjects: [String] {
+        TodoProjectHelper.uniqueProjects(from: todos.map(\.project))
     }
 
     private(set) var todos: [TodoItem] = []
@@ -4882,8 +5048,10 @@ final class Monitor {
         switch ReminderSchedule.parse(text, now: Date(), calendar: .current) {
         case .scheduled(let event):
             guard !event.text.isEmpty else { return "Уточните название дела." }
-            addTodo(event.text, due: event.due, priority: important ? 2 : 1)
-            addReminder(event.text, at: event.due, weekly: event.weekly)
+            guard let id = addTodo(event.text, due: event.due, priority: important ? 2 : 1) else {
+                return "Уточните название дела."
+            }
+            addReminder(event.text, at: event.due, weekly: event.weekly, todoID: id)
             return "Добавила «\(event.text)». Напомню \(event.due.formatted(date: .abbreviated, time: .shortened))"
                 + (event.weekly == nil ? "." : " и затем каждую неделю.")
         case .invalid: return "Проверьте время, например «завтра в 10 позвонить маме»."
@@ -4894,12 +5062,14 @@ final class Monitor {
     }
 
     @discardableResult
-    func addTodo(_ text: String, due: Date?, priority: Int) -> String? {
+    func addTodo(_ text: String, due: Date?, priority: Int, repeatRule: TodoRepeatRule? = nil, project: String? = nil) -> String? {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
         let id = UUID().uuidString
         todos.append(TodoItem(id: id, text: value, due: due,
-                              priority: min(max(priority, 0), 2)))
+                              priority: min(max(priority, 0), 2),
+                              repeatRule: repeatRule == TodoRepeatRule.none ? nil : repeatRule,
+                              project: TodoProjectHelper.normalize(project)))
         sortTodos()
         saveTodos()
         logCommand("Дело: " + value)
@@ -4907,12 +5077,16 @@ final class Monitor {
         return id
     }
 
-    func editTodo(_ id: String, text: String, due: Date?, priority: Int) {
+    func editTodo(_ id: String, text: String, due: Date?, priority: Int, repeatRule: TodoRepeatRule? = nil, project: String? = nil) {
         let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, let index = todos.firstIndex(where: { $0.id == id }) else { return }
+        let previousDue = todos[index].due
         todos[index].text = title
         todos[index].due = due
         todos[index].priority = min(max(priority, 0), 2)
+        if let repeatRule { todos[index].repeatRule = repeatRule == TodoRepeatRule.none ? nil : repeatRule }
+        if let project { todos[index].project = TodoProjectHelper.normalize(project) }
+        syncReminder(for: todos[index], rescheduled: due != previousDue)
         sortTodos()
         saveTodos()
         toast("Задача обновлена")
@@ -4922,16 +5096,62 @@ final class Monitor {
         guard todos.indices.contains(index), todos[index].done != done else { return }
         todos[index].done = done
         todos[index].completedAt = done ? Date() : nil
+        syncReminder(for: todos[index])
         DailyRoutine.done(todos[index].id, completed: done)
+        if done, let nextDue = TodoRecurrencePlan.nextOccurrenceDue(
+            currentDue: todos[index].due,
+            completedAt: Date(),
+            rule: todos[index].repeatRule
+        ) {
+            let current = todos[index]
+            todos.append(TodoItem(
+                id: UUID().uuidString,
+                text: current.text,
+                due: nextDue,
+                priority: current.priority,
+                done: false,
+                completedAt: nil,
+                repeatRule: current.repeatRule,
+                project: current.project
+            ))
+        }
         sortTodos()
         saveTodos()
         if done, !Self.isDemo { NotificationCenter.default.post(name: .noraTodoCompleted, object: nil) }
     }
 
+    private func syncReminder(for task: TodoItem, rescheduled: Bool = false) {
+        guard let i = reminders.firstIndex(where: { $0.todoID == task.id }) else { return }
+        var reminder = reminders[i]
+        reminder.text = task.text
+        if rescheduled, let due = task.due {
+            reminder.due = due
+            if reminder.weekly != nil {
+                let calendar = Calendar.current
+                reminder.weekly = .init(weekday: calendar.component(.weekday, from: due),
+                                        hour: calendar.component(.hour, from: due),
+                                        minute: calendar.component(.minute, from: due))
+            }
+        }
+        if task.done || task.due == nil {
+            if !reminder.done || rescheduled { reminder.pausedByTodo = true }
+            reminder.done = true
+        } else if rescheduled || reminder.pausedByTodo == true {
+            let now = Date()
+            if reminder.due <= now, let next = reminder.weekly?.next(after: now) { reminder.due = next }
+            reminder.done = reminder.due <= now
+            reminder.pausedByTodo = nil
+        }
+        reminders[i] = reminder
+        saveReminders()
+    }
+
     func removeTodo(_ index: Int) {
         guard todos.indices.contains(index) else { return }
         let removed = todos.remove(at: index)
-        pushUndo(.todo(item: removed, index: index))
+        let linked = reminders.firstIndex { $0.todoID == removed.id }.map { reminders.remove(at: $0) }
+        if linked != nil { saveReminders() }
+        pushUndo(.todo(item: removed, index: index, reminder: linked))
         saveTodos()
         toastWithUndo("Дело удалено: " + removed.text)
     }
@@ -5177,7 +5397,7 @@ final class Monitor {
         case widgetLayout(before: [WidgetPage], previousIndex: Int, after: [WidgetPage])
         case note(id: UUID, index: Int)
         case shop(item: ShopItem, index: Int)
-        case todo(item: TodoItem, index: Int)
+        case todo(item: TodoItem, index: Int, reminder: ReminderItem?)
         case reminder(item: ReminderItem, index: Int)
         case event(item: EventItem, index: Int)
         case alarm(item: AlarmItem, index: Int)
@@ -5270,7 +5490,8 @@ final class Monitor {
             saveShopping()
             logCommand("Отменено: покупка")
             return "Вернули покупку: " + item.name
-        case let .todo(item, index):
+        case let .todo(item, index, reminder):
+            if let reminder { reminders.append(reminder); saveReminders() }
             todos.insert(item, at: min(index, todos.count))
             sortTodos()
             saveTodos()
@@ -5278,7 +5499,9 @@ final class Monitor {
             return "Вернули дело: " + item.text
         case let .reminder(item, index):
             reminders.insert(item, at: min(index, reminders.count))
-            saveReminders()
+            if let id = item.todoID, let task = todos.first(where: { $0.id == id }) {
+                syncReminder(for: task, rescheduled: item.weekly == nil && task.due != item.due)
+            } else { saveReminders() }
             return "Вернули напоминание: " + item.text
         case let .event(item, index):
             events.insert(item, at: min(index, events.count))
@@ -5335,6 +5558,7 @@ final class Monitor {
         var attachments: [URL] = []
         var chatError: String? = nil
         var canRetryChat = false
+        var branch: ChatBranch?
         /// Только для следующей реплики в живом чате. Не записывается в архив.
         var timeQuestion: LocalRequest.Question? = nil
         // Search results are local UI state. Never include these paths in AI context or the archive.
@@ -5395,6 +5619,13 @@ final class Monitor {
     func editLastDemoReply() {
         guard !voiceHistory.isEmpty else { return }
         voiceHistory[voiceHistory.count - 1].reply += " Проверка правки."
+    }
+
+    func replaceChatSuffix(at index: Int, with rows: [VoiceExchange]) {
+        guard !agentRunning, voiceHistory.indices.contains(index),
+              !voiceHistory.contains(where: \.pending) else { return }
+        voiceHistory.replaceSubrange(index..., with: rows)
+        notifyObservers()
     }
 
     func clearVoiceHistory() {
@@ -5609,11 +5840,13 @@ final class Monitor {
             return
         }
         let key = AIProviders.key(of: provider) ?? ""
-        let history = voiceHistory.filter { !$0.pending && $0.id != retrying && $0.chatError == nil }
+        let history = voiceHistory.filter { !$0.pending && $0.id != retrying && $0.chatError == nil && $0.branch?.needsAnswer != true }
         let context = ConversationContext.build(history.map { (said: $0.said, reply: $0.reply) })
-        let exchange = VoiceExchange(said: request, reply: "", date: Date(), pending: true,
+        var exchange = VoiceExchange(said: request, reply: "", date: Date(), pending: true,
                                      attachments: attachments.map(\.url))
         if let index = voiceHistory.firstIndex(where: { $0.id == retrying }), index == voiceHistory.indices.last {
+            exchange.branch = voiceHistory[index].branch
+            exchange.branch?.needsAnswer = false
             voiceHistory[index] = exchange
         } else {
             voiceHistory.append(exchange)
@@ -5701,7 +5934,7 @@ final class Monitor {
         let key = AIProviders.key(of: provider) ?? ""
         let answeredRemark = freshRemark
         let context = ConversationContext.build(
-            voiceHistory.filter { !$0.pending }.map { (said: $0.said, reply: $0.reply) },
+            voiceHistory.filter { !$0.pending && $0.branch?.needsAnswer != true }.map { (said: $0.said, reply: $0.reply) },
             remark: answeredRemark)
         if answeredRemark != nil { remark = nil }
         let generation = voiceHistoryGeneration
@@ -6651,6 +6884,7 @@ final class Monitor {
         }
         if let body = after(["добавь заметку ", "запиши заметку ", "запиши "]) {
             addNote(body)
+            if let error = noteSaveError { return "Не удалось сохранить заметку. " + error }
             return "Записала: \(body)."
         }
         if let item = after(["купить ", "в список покупок ", "добавь в покупки "]) {
@@ -7467,7 +7701,10 @@ final class Monitor {
         let reply = direct.map(performLocalRequest) ?? answer(for: heard, commandInput: .voice)
         spokenAnswer = reply
         voiceHistory.append(VoiceExchange(said: heard, reply: reply, date: Date(), timeQuestion: direct?.question))
-        if voiceHistory.count > 50 { voiceHistory.removeFirst(voiceHistory.count - 50) }
+        if voiceHistory.count > 50 {
+            let removable = voiceHistory.prefix(voiceHistory.count - 50).prefix { $0.branch == nil }
+            voiceHistory.removeFirst(removable.count)
+        }
         voiceStatus = "ответила"
         toast(reply)
         speak(reply)

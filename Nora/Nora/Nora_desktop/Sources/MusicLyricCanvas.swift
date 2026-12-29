@@ -26,7 +26,7 @@ final class MusicLyricCanvas: NSView {
     private var anchor = 0
     private var rows: [Int: Row] = [:]
     private var lineSpacing: CGFloat { max(12, (fontSize * 0.69).rounded()) }
-    private var reduce: Bool { Motion.off || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduce: Bool { MusicStyle.lite }
     private var legible: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     var renderingCost: Int { rows.count }
     var animated: Bool { epoch > 0 || browseUntil > 0 }

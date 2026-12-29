@@ -1,14 +1,20 @@
+import os
+
 # Nora — Конфигурация (скопируйте в config.py и заполните)
 # Для ElevenLabs: https://elevenlabs.io/
 # Для Ollama: устанавливается отдельно на сервере
 
 # === СЕРВЕР ===
-SERVER_HOST = "0.0.0.0"
+SERVER_HOST = "127.0.0.1"
 SERVER_PORT = 8765
 
 # === MQTT ===
 MQTT_BROKER = "localhost"
-MQTT_PORT = 1883
+MQTT_PORT = int(os.getenv("MQTT_PORT", "8883"))
+# Безопасность MQTT: TLS + логин/пароль (настраиваются на брокере Mosquitto)
+MQTT_TLS = os.getenv("MQTT_TLS", "true").lower() in ("1", "true", "yes", "on")
+MQTT_USER = os.getenv("MQTT_USER", "")
+MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
 MQTT_TOPIC_COMMAND = "nora/command"
 MQTT_TOPIC_RESPONSE = "nora/response"
 MQTT_TOPIC_LOCATION = "nora/location"
@@ -44,3 +50,13 @@ HASS_TOKEN = ""
 # === ПАМЯТЬ ===
 BRAIN_FILE = "brain.json"
 MAX_MEMORY_ITEMS = 500
+
+# Telegram: токен бота и allowlist user_id (через запятую)
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+_owner_id = os.getenv("TELEGRAM_OWNER_ID", "").strip()
+TELEGRAM_OWNER_ID = int(_owner_id) if _owner_id.isdecimal() else None
+TELEGRAM_ALLOWED_IDS = [int(x) for x in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",") if x.strip().isdecimal()]
+
+# REST API: обязательный токен доступа
+DASHBOARD_TOKEN = os.getenv("DASHBOARD_TOKEN", "")
+DASHBOARD_PORT = int(os.getenv("DASHBOARD_PORT", "5000"))

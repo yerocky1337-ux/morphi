@@ -2,6 +2,12 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+private final class ChatActionButton: NSButton {
+    var run: (() -> Void)?
+    override var acceptsFirstResponder: Bool { isEnabled }
+    @objc func performAction() { run?() }
+}
+
 private enum ConversationStyle {
     static var accent: NSColor { Theme.accent }
     static var panel: NSColor { Theme.card }
@@ -12,6 +18,25 @@ private enum ConversationStyle {
 
 /// Разговоры сайдбара: каждый — отдельный чат со своим названием и датой,
 /// как в Claude. Хранятся в JSON рядом с прочими данными Норы.
+private extension ChatRecord {
+    init(archiving exchange: Monitor.VoiceExchange) {
+        let stopped = exchange.pending || exchange.chatError == Self.interruption
+        let partial = exchange.pending && exchange.reply == "Думаю…" ? "" : exchange.reply
+        self.init(said: exchange.said,
+                  reply: stopped || !partial.isEmpty ? partial : (exchange.chatError ?? ""),
+                  date: exchange.date, steps: exchange.steps, attachments: exchange.attachments)
+        branch = exchange.branch
+        if stopped { interrupted = true }
+    }
+
+    func restored(failure: ChatSessionFailures.Failure?) -> Monitor.VoiceExchange {
+        Monitor.VoiceExchange(said: said, reply: failure?.hadReply == false ? "" : reply,
+                              date: date, steps: steps, attachments: attachments,
+                              chatError: interrupted == true ? Self.interruption : failure?.message,
+                              canRetryChat: interrupted != true && (failure?.canRetry ?? false), branch: branch)
+    }
+}
+
 private struct ChatArchive {
     struct Entry: Codable {
         var id = UUID().uuidString
@@ -20,49 +45,7 @@ private struct ChatArchive {
         var exchanges: [Ex] = []
     }
 
-    struct Ex: Codable {
-        var said: String
-        var reply: String
-        var date: Date
-        var steps: [String]
-        var attachments: [URL]
-        private var interrupted: Bool?
-        private static let interruption = "Ответ прерван при смене чата."
-
-        init(said: String, reply: String, date: Date, steps: [String] = [], attachments: [URL] = []) {
-            self.said = said
-            self.reply = reply
-            self.date = date
-            self.steps = steps
-            self.attachments = attachments
-        }
-
-        init(archiving exchange: Monitor.VoiceExchange) {
-            let stopped = exchange.pending || exchange.chatError == Self.interruption
-            let partial = exchange.pending && exchange.reply == "Думаю…" ? "" : exchange.reply
-            self.init(said: exchange.said,
-                      reply: stopped || !partial.isEmpty ? partial : (exchange.chatError ?? ""),
-                      date: exchange.date, steps: exchange.steps, attachments: exchange.attachments)
-            if stopped { interrupted = true }
-        }
-
-        func restored(failure: ChatSessionFailures.Failure?) -> Monitor.VoiceExchange {
-            Monitor.VoiceExchange(said: said, reply: failure?.hadReply == false ? "" : reply,
-                                  date: date, steps: steps, attachments: attachments,
-                                  chatError: interrupted == true ? Self.interruption : failure?.message,
-                                  canRetryChat: interrupted != true && (failure?.canRetry ?? false))
-        }
-
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            said = try values.decode(String.self, forKey: .said)
-            reply = try values.decode(String.self, forKey: .reply)
-            date = try values.decode(Date.self, forKey: .date)
-            steps = try values.decodeIfPresent([String].self, forKey: .steps) ?? []
-            attachments = try values.decodeIfPresent([URL].self, forKey: .attachments) ?? []
-            interrupted = try values.decodeIfPresent(Bool.self, forKey: .interrupted)
-        }
-    }
+    typealias Ex = ChatRecord
 
     static var fileURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -210,6 +193,9 @@ final class AssistantScreen: ScreenView {
     private var chatScrollRequest = UUID()
     private var messageBubbles: [(mine: NSView, reply: NSView)] = []
     private let chat = NSStackView.vertical(spacing: 12, alignment: .leading)
+    private let stateBanner = AssistantStateBannerView()
+    private let memorySummaryCard = MemorySummaryCardView()
+    private var activeMemoryProposal: MemorySummaryProposal?
     private let field = GrowingTextInput(placeholder: "Напишите Норе…", heightPriority: .init(700))
     private weak var composerModeControl: NSSegmentedControl?
     private var renderedHistoryRevision: Int?
@@ -604,13 +590,197 @@ final class AssistantScreen: ScreenView {
         guard let entry = archive.first(where: { $0.id == id }),
               entry.exchanges.indices.contains(exchange) else { return nil }
         guard openChat(entry), messageBubbles.indices.contains(exchange) else { return nil }
+        return revealBubble(exchange, mine: mine)
+    }
+
+    private let pins = NSPopUpButton(frame: .zero, pullsDown: true)
+    private var pinHeight: NSLayoutConstraint!
+
+    private func installPins(in panel: NSView, below top: NSLayoutYAxisAnchor) -> NSLayoutYAxisAnchor {
+        panel.addSubview(pins)
+        pins.translatesAutoresizingMaskIntoConstraints = false
+        pins.isHidden = true
+        pins.setAccessibilityLabel("Закреплённые сообщения")
+        pinHeight = pins.heightAnchor.constraint(equalToConstant: 0)
+        NSLayoutConstraint.activate([pins.topAnchor.constraint(equalTo: top),
+            pins.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 12),
+            pins.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -12), pinHeight])
+        return pins.bottomAnchor
+    }
+
+    private func updatePins(_ rows: [Monitor.VoiceExchange]) {
+        pins.removeAllItems()
+        pins.addItem(withTitle: "Закреплённые")
+        var count = 0
+        for (i, row) in rows.enumerated() {
+            guard let state = row.branch else { continue }
+            for mine in [true, false] where mine ? state.questionPinned : state.answerPinned {
+                let text = (mine ? row.said : row.reply).replacingOccurrences(of: "\n", with: " ")
+                let title = (mine ? "Вы · " : "Нора · ") + String(text.prefix(48))
+                count += 1
+                if count == 1 { pins.item(at: 0)?.title = "📌 " + title }
+                for remove in [false, true] {
+                    let item = NSMenuItem(title: remove ? "Открепить" : String(title),
+                                          action: #selector(usePin(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.tag = i * 4 + (mine ? 0 : 1) + (remove ? 2 : 0)
+                    pins.menu?.addItem(item)
+                }
+            }
+        }
+        if count > 1 { pins.item(at: 0)?.title += "  (+\(count - 1))" }
+        pins.isHidden = count == 0
+        pinHeight?.constant = count == 0 ? 0 : DesignSystem.minimumTarget
+    }
+
+    @objc private func usePin(_ item: NSMenuItem) {
+        let i = item.tag / 4, mine = item.tag % 2 == 0
+        guard Monitor.shared.voiceHistory.indices.contains(i) else { return }
+        if item.tag % 4 >= 2 { changeMessage(Monitor.shared.voiceHistory[i].id, .pin(mine)) }
+        else { revealBubble(i, mine: mine) }
+    }
+
+    @discardableResult private func revealBubble(_ index: Int, mine: Bool) -> NSView? {
+        guard messageBubbles.indices.contains(index) else { return nil }
         chatScrollRequest = UUID()
-        let message = messageBubbles[exchange]
+        let message = messageBubbles[index]
         let bubble = mine ? message.mine : message.reply
         layoutSubtreeIfNeeded()
         chatScroll?.documentView?.layoutSubtreeIfNeeded()
         bubble.scrollToVisible(bubble.bounds)
         return bubble
+    }
+
+    private enum MessageAction { case pin(Bool), edit(String), select(Int), regenerate }
+
+    private func changeMessage(_ id: UUID, _ action: MessageAction) {
+        let monitor = Monitor.shared
+        let rows = monitor.voiceHistory
+        guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
+        guard !monitor.agentRunning, !rows.contains(where: \.pending) else {
+            monitor.toast("Дождитесь окончания ответа или остановите его.")
+            return
+        }
+        let row = rows[i]
+        var state = row.branch ?? ChatBranch()
+        var replacement: [Monitor.VoiceExchange]
+        var mine = false
+        var generate = false
+        switch action {
+        case .pin(let question):
+            mine = question
+            if question { state.questionPinned.toggle() } else { state.answerPinned.toggle() }
+            var pinned = row
+            pinned.branch = state
+            replacement = [pinned] + rows.dropFirst(i + 1)
+        case .select(let index):
+            guard let next = state.switching(rows[i...].map(ChatRecord.init(archiving:)), to: index) else { return }
+            replacement = next.map { $0.restored(failure: nil) }
+        case .edit(let text):
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                monitor.toast("Введите текст сообщения.")
+                return
+            }
+            mine = true
+            state.fork(rows[i...].map(ChatRecord.init(archiving:)), editing: true)
+            replacement = [.init(said: text, reply: "", date: row.date, attachments: row.attachments, branch: state)]
+        case .regenerate:
+            guard AIProviders.isReady(draftProvider) else {
+                monitor.toast("Подключите ИИ в разделе «Устройство».")
+                return
+            }
+            if !state.needsAnswer || i != rows.count - 1 {
+                state.fork(rows[i...].map(ChatRecord.init(archiving:)), editing: true)
+            }
+            generate = true
+            replacement = [.init(said: row.said, reply: "", date: row.date, attachments: row.attachments, branch: state)]
+        }
+        renderedExchangeIDs = []
+        monitor.replaceChatSuffix(at: i, with: replacement)
+        if generate {
+            monitor.startTextChat(row.said, attachments: row.attachments.map(ChatAttachment.init),
+                                  retrying: replacement[0].id, provider: draftProvider)
+        }
+        refresh(monitor)
+        revealBubble(i, mine: mine)
+    }
+
+    private func messageControls(_ row: Monitor.VoiceExchange, mine: Bool, label: FlowLabel) -> NSStackView {
+        let bar = NSStackView.horizontal(spacing: 5)
+        let id = row.id
+        let state = row.branch ?? ChatBranch()
+        func button(_ title: String, _ tip: String, _ run: @escaping () -> Void) -> ChatActionButton {
+            let b = ChatActionButton(title: title, target: nil, action: nil)
+            b.controlSize = .small
+            b.heightAnchor.constraint(greaterThanOrEqualToConstant: DesignSystem.minimumTarget).isActive = true
+            b.widthAnchor.constraint(greaterThanOrEqualToConstant: DesignSystem.minimumTarget).isActive = true
+            b.bezelStyle = .roundRect
+            b.toolTip = tip
+            b.setAccessibilityLabel(tip)
+            b.run = run
+            b.target = b
+            b.action = #selector(ChatActionButton.performAction)
+            bar.addArrangedSubview(b)
+            return b
+        }
+        if mine {
+            let edit = button("Изменить", "Изменить сообщение") {}
+            let save = button("Сохранить", "Сохранить правку") { [weak self, weak label] in
+                guard let label else { return }
+                self?.changeMessage(id, .edit(label.currentEditor()?.string ?? label.stringValue))
+            }
+            let original = row.said
+            let cancel = button("Отмена", "Отменить правку") {}
+            cancel.run = { [weak label, weak edit, weak save, weak cancel] in
+                label?.abortEditing()
+                label?.stringValue = original
+                label?.isEditable = false
+                label?.isSelectable = true
+                label?.setAccessibilityLabel(nil)
+                edit?.isHidden = false
+                save?.isHidden = true
+                cancel?.isHidden = true
+                if let edit { edit.window?.makeFirstResponder(edit) }
+            }
+            save.isHidden = true
+            cancel.isHidden = true
+            edit.run = { [weak edit, weak save, weak cancel, weak label] in
+                edit?.isHidden = true
+                save?.isHidden = false
+                cancel?.isHidden = false
+                label?.isEditable = true
+                label?.setAccessibilityLabel("Текст сообщения")
+                label?.selectText(nil)
+            }
+        } else {
+            let title = state.needsAnswer ? "Получить ответ заново" : "Перегенерировать"
+            _ = button(title, title) { [weak self] in self?.changeMessage(id, .regenerate) }
+        }
+        if mine || !state.needsAnswer {
+            let pinned = mine ? state.questionPinned : state.answerPinned
+            _ = button(pinned ? "Открепить" : "Закрепить",
+                       (pinned ? "Открепить" : "Закрепить") + (mine ? " сообщение" : " ответ")) { [weak self] in
+                self?.changeMessage(id, .pin(mine))
+            }
+        }
+        if !mine && !state.others.isEmpty {
+            let stack = NSStackView.vertical(spacing: 3, alignment: .leading)
+            stack.addArrangedSubview(bar)
+            let nav = NSStackView.horizontal(spacing: 5)
+            let current = state.selected, total = state.others.count + 1
+            for delta in [-1, 1] {
+                let b = button(delta < 0 ? "‹" : "›", delta < 0 ? "Предыдущая ветка" : "Следующая ветка") { [weak self] in
+                    self?.changeMessage(id, .select(current + delta))
+                }
+                b.removeFromSuperview()
+                b.isEnabled = (0..<total).contains(current + delta)
+                nav.addArrangedSubview(b)
+                if delta < 0 { nav.addArrangedSubview(NSTextField(labelWithString: "\(current + 1)/\(total)")) }
+            }
+            stack.addArrangedSubview(nav)
+            return stack
+        }
+        return bar
     }
 
     static func contentSearchCheck() -> Bool {
@@ -1223,7 +1393,7 @@ final class AssistantScreen: ScreenView {
             header.topAnchor.constraint(equalTo: panel.topAnchor, constant: 14),
             header.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 24),
             header.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -18),
-            scroll.topAnchor.constraint(equalTo: chatTop, constant: NoraUI.Space.small),
+            scroll.topAnchor.constraint(equalTo: installPins(in: panel, below: chatTop), constant: NoraUI.Space.small),
             scroll.bottomAnchor.constraint(equalTo: material.topAnchor, constant: -NoraUI.Space.small),
             scroll.leadingAnchor.constraint(equalTo: panel.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: panel.trailingAnchor),
@@ -1569,6 +1739,7 @@ final class AssistantScreen: ScreenView {
         }
 
         let tint = active ? Theme.bad : (background ? Theme.good : ConversationStyle.accent)
+        refreshAssistantStateBanner(monitor)
         let voiceHint = StudioVoicePanel.voiceHint(monitor)
         if micButton?.toolTip != voiceHint {
             micButton?.toolTip = voiceHint
@@ -1652,7 +1823,10 @@ final class AssistantScreen: ScreenView {
         let history = monitor.voiceHistory
         let follow = pendingReplyView?.stamp.exchangeID != history.last?.id || isNearChatBottom()
         renderedHistoryRevision = monitor.voiceHistoryRevision
+        updatePins(history)
         renderBubbles(history, monitor: monitor)
+        refreshAssistantStateBanner(monitor)
+        refreshMemorySummaryCard(monitor)
         // Разговор уходит в архив сайдбара (в демо-режиме — нет).
         if !history.isEmpty, !Monitor.isDemo, !history.contains(where: \.pending) { syncArchive(monitor) }
         if follow { scrollChatBottom(after: 0, revision: monitor.voiceHistoryRevision) }
@@ -1756,6 +1930,8 @@ final class AssistantScreen: ScreenView {
         let view = addBubble(reply, mine: false, time: nil, steps: exchange.steps,
                              error: exchange.chatError, retry: exchange.canRetryChat ? exchange.id : nil)
         if pistachio { addResults(exchange, to: view.bubble) }
+        mine.bubble.addArrangedSubview(messageControls(exchange, mine: true, label: mine.label))
+        view.bubble.addArrangedSubview(messageControls(exchange, mine: false, label: view.label))
         messageBubbles.append((mine.bubble, view.bubble))
         lastReplyBubble = ReplyBubble(exchangeID: exchange.id, bubble: view.bubble, label: view.label,
                                       width: view.width, steps: exchange.steps, stepLabels: view.stepLabels)
@@ -1842,7 +2018,7 @@ final class AssistantScreen: ScreenView {
         let textWidth = label.widthAnchor.constraint(equalToConstant: bubbleTextWidth(text))
         textWidth.priority = .defaultHigh
         textWidth.isActive = true
-        if !text.isEmpty {
+        if mine || !text.isEmpty {
             bubble.addArrangedSubview(label)
             label.widthAnchor.constraint(lessThanOrEqualTo: bubble.widthAnchor, constant: -2 * inset).isActive = true
         }
@@ -2350,6 +2526,109 @@ final class AssistantScreen: ScreenView {
         Monitor.shared.toast("Останавливаю…")
     }
 
+    private func configureStateAndMemoryBanners() {
+        stateBanner.translatesAutoresizingMaskIntoConstraints = false
+        stateBanner.isHidden = true
+        stateBanner.onAction = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .focusComposer:
+                self.window?.makeFirstResponder(self.field)
+            case .openKeys:
+                AIProviders.showSettings(adding: true) { [weak self] in
+                    if let self { self.refresh(Monitor.shared) }
+                }
+            case .retry:
+                if let last = Monitor.shared.voiceHistory.last, last.canRetryChat {
+                    Monitor.shared.startTextChat(
+                        last.said,
+                        attachments: last.attachments.map(ChatAttachment.init),
+                        retrying: last.id,
+                        provider: self.draftProvider
+                    )
+                } else {
+                    self.refresh(Monitor.shared)
+                }
+            case .switchModel:
+                AIProviders.showSettings { [weak self] in
+                    if let self { self.refresh(Monitor.shared) }
+                }
+            case .stop:
+                self.stopAgent()
+            }
+        }
+        stateBanner.onSelectExample = { [weak self] example in
+            guard let self else { return }
+            self.field.stringValue = example
+            self.window?.makeFirstResponder(self.field)
+        }
+
+        memorySummaryCard.translatesAutoresizingMaskIntoConstraints = false
+        memorySummaryCard.isHidden = true
+        memorySummaryCard.onApply = { [weak self] in
+            guard let self, let current = self.activeMemoryProposal else { return }
+            Monitor.shared.applyMemorySummary(current)
+            Monitor.shared.toast("Факты добавлены в память")
+            self.memorySummaryCard.isHidden = true
+            self.activeMemoryProposal = nil
+        }
+        memorySummaryCard.onSnooze = { [weak self] in
+            guard let self else { return }
+            Monitor.shared.memorySummaryEngine.snooze(chatID: self.currentChatID ?? "current")
+            self.memorySummaryCard.isHidden = true
+            self.activeMemoryProposal = nil
+        }
+        memorySummaryCard.onDismiss = { [weak self] in
+            guard let self else { return }
+            Monitor.shared.memorySummaryEngine.dismiss(chatID: self.currentChatID ?? "current")
+            self.memorySummaryCard.isHidden = true
+            self.activeMemoryProposal = nil
+        }
+    }
+
+    private func refreshAssistantStateBanner(_ monitor: Monitor) {
+        if stateBanner.onAction == nil { configureStateAndMemoryBanners() }
+        let lastExchange = monitor.voiceHistory.last
+        let elapsed = lastExchange.map { Date().timeIntervalSince($0.date) } ?? 0
+        let resolvedState = AssistantStateResolver.resolve(
+            hasMessages: !monitor.voiceHistory.isEmpty,
+            hasKey: Monitor.isDemo ? true : AIProviders.isReady(draftProvider),
+            providerName: draftProvider.title,
+            isWaiting: monitor.agentRunning || (lastExchange?.pending == true),
+            elapsedSeconds: elapsed,
+            lastFailure: nil,
+            lastVerdict: nil,
+            lastErrorText: lastExchange?.chatError
+        )
+        stateBanner.apply(resolvedState)
+        guard !stateBanner.isHidden else { return }
+        if stateBanner.superview !== chat {
+            chat.insertArrangedSubview(stateBanner, at: 0)
+            stateBanner.widthAnchor.constraint(lessThanOrEqualTo: chat.widthAnchor).isActive = true
+        }
+    }
+
+    private func refreshMemorySummaryCard(_ monitor: Monitor) {
+        if memorySummaryCard.onApply == nil { configureStateAndMemoryBanners() }
+        guard !monitor.agentRunning, !monitor.voiceHistory.contains(where: \.pending) else {
+            memorySummaryCard.isHidden = true
+            return
+        }
+        let turns = monitor.voiceHistory.map { MemorySummaryTurn(said: $0.said, reply: $0.reply) }
+        guard let proposal = monitor.proposeMemorySummaryIfNeeded(chatID: currentChatID ?? "current", turns: turns) else {
+            memorySummaryCard.isHidden = true
+            activeMemoryProposal = nil
+            return
+        }
+        activeMemoryProposal = proposal
+        memorySummaryCard.configure(with: proposal)
+        memorySummaryCard.isHidden = false
+        if memorySummaryCard.superview !== chat {
+            chat.addArrangedSubview(memorySummaryCard)
+            memorySummaryCard.widthAnchor.constraint(lessThanOrEqualTo: chat.widthAnchor).isActive = true
+        }
+    }
+
     @objc private func confirmChanged() {
         Monitor.shared.agentConfirmMode = AgentConfirm(rawValue: confirmPopup.indexOfSelectedItem) ?? .risky
     }
@@ -2781,7 +3060,7 @@ private extension AssistantScreen {
         let width = composer.widthAnchor.constraint(equalToConstant: 720)
         width.priority = .init(800)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: panel.topAnchor),
+            scroll.topAnchor.constraint(equalTo: installPins(in: panel, below: panel.topAnchor)),
             scroll.widthAnchor.constraint(equalTo: composer.widthAnchor),
             scroll.centerXAnchor.constraint(equalTo: composer.centerXAnchor),
             scroll.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -12),

@@ -63,9 +63,11 @@ extension CustomOutfit {
         updated.crop = full ? nil : box
 
         func cropped(_ url: URL) -> CGImage? {
-            guard let image = NSImage(contentsOf: url) else { return nil }
-            var rect = NSRect(origin: .zero, size: image.size)
-            guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+            guard let data = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(data, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true
+                  ] as CFDictionary) else { return nil }
             let w = CGFloat(cg.width), h = CGFloat(cg.height)
             // У CGImage начало координат сверху слева — как и у рамки.
             let pixels = CGRect(x: box.minX * w, y: box.minY * h, width: box.width * w, height: box.height * h).integral
@@ -84,6 +86,10 @@ extension CustomOutfit {
                 let name = String(format: "f%03d.png", index)
                 guard let frame = cropped(outfit.originalsFolder.appendingPathComponent(name)) else { continue }
                 try write(frame, to: outfit.videoFolder.appendingPathComponent(name))
+                if index == 0 {
+                    updated.detail?.contours = nil
+                    updated.detail = withDetectedFace(updated, source: frame).detail
+                }
             }
             // Разметка кадров считалась по старым кадрам — пусть посчитается заново.
             for stale in ["meta2.json", "edges.json"] { try? fm.removeItem(at: outfit.videoFolder.appendingPathComponent(stale)) }
@@ -107,6 +113,7 @@ extension CustomOutfit {
                 updated.subjectBox = PetAssets.opaqueBox(cut)
             }
             // Глаза и рот — заново, по обрезанному фото: старые точки к нему уже не подходят.
+            updated.detail?.contours = nil
             updated.leftEye = nil
             updated.rightEye = nil
             updated.mouth = nil
@@ -371,6 +378,33 @@ final class AvatarEditorWindow: NSWindowController, NSWindowDelegate {
     private var outfit: CustomOutfit
     private let completion: () -> Void
     private let canvas = CropCanvas()
+    private var sliders: [NSSlider] = []
+    private let sample = LivingAvatarView()
+    private let controls: [(String, WritableKeyPath<AvatarDetail, Double?>, Double, Double, Double)] = [
+        ("Мимика", \.expression, 0, 2, 1), ("Речь", \.speech, 0, 2, 1),
+        ("Наклон", \.rotation, -20, 20, 0), ("Яркость", \.brightness, -0.3, 0.3, 0),
+        ("Контраст", \.contrast, 0.5, 1.5, 1), ("Мягкость края", \.feather, 0, 3, 0)]
+
+    private func adjusted() -> CustomOutfit {
+        var item = CustomOutfit.find(outfit.key) ?? outfit
+        var detail = item.detail ?? AvatarDetail()
+        for (i, slider) in sliders.enumerated() {
+            let field = controls[i]
+            detail[keyPath: field.1] = slider.doubleValue == field.4 ? nil : slider.doubleValue
+        }
+        item.detail = detail
+        return item
+    }
+
+    @objc private func previewFace(_ sender: NSButton) {
+        let item = adjusted()
+        guard let image = NSImage(contentsOf: item.displayURL) else { return }
+        sample.setOutfit(item.key, image: image, preview: item)
+        if sender.tag == 0 { sample.blink(); return }
+        for (i, amount) in [0.2,0.55,0.95,0.3,0].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.16*Double(i)) { [weak self] in self?.sample.setMouth(amount) }
+        }
+    }
     private let nameField = NSTextField()
     private let sizeLabel = makeLabel("", font: Theme.digits(11.5, .medium), color: Theme.textMuted)
     private let aspects = NSSegmentedControl()
@@ -461,6 +495,35 @@ final class AvatarEditorWindow: NSWindowController, NSWindowDelegate {
         column.addArrangedSubview(hint)
         hint.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -40).isActive = true
 
+        if !outfit.isVideo && outfit.canCrop {
+            let panel = NSStackView.horizontal(spacing: 10)
+            sample.widthAnchor.constraint(equalToConstant: 94).isActive = true
+            sample.heightAnchor.constraint(equalToConstant: 116).isActive = true
+            panel.addArrangedSubview(sample)
+            let fields = NSStackView.vertical(spacing: 4, alignment: .leading)
+            for i in stride(from: 0, to: controls.count, by: 2) {
+                let row = NSStackView.horizontal(spacing: 6)
+                for (title,key,low,high,initial) in controls[i...i+1] {
+                    let slider = NSSlider(value: outfit.detail?[keyPath: key] ?? initial, minValue: low, maxValue: high, target: nil, action: nil)
+                    slider.setAccessibilityLabel(title)
+                    slider.widthAnchor.constraint(equalToConstant: 92).isActive = true
+                    sliders.append(slider)
+                    row.addArrangedSubview(NSTextField(labelWithString: title))
+                    row.addArrangedSubview(slider)
+                }
+                fields.addArrangedSubview(row)
+            }
+            let actions = NSStackView.horizontal(spacing: 6)
+            for (i,title) in ["Моргнуть","Заговорить"].enumerated() {
+                let button = NSButton(title: title, target: self, action: #selector(previewFace(_:)))
+                button.tag = i
+                actions.addArrangedSubview(button)
+            }
+            fields.addArrangedSubview(actions)
+            panel.addArrangedSubview(fields)
+            column.addArrangedSubview(panel)
+            if let image = NSImage(contentsOf: outfit.displayURL) { sample.setOutfit(outfit.key, image: image, preview: outfit) }
+        }
         // Действия.
         let buttons = NSStackView.horizontal(spacing: 8)
         if !outfit.isVideo && outfit.canCrop {
@@ -501,6 +564,7 @@ final class AvatarEditorWindow: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func resetCrop() {
+        for (i,s) in sliders.enumerated() { s.doubleValue = controls[i].4 }
         aspects.selectedSegment = 0
         canvas.aspect = nil
         canvas.crop = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -546,6 +610,7 @@ final class AvatarEditorWindow: NSWindowController, NSWindowDelegate {
         let before = outfit.crop ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let cropChanged = outfit.canCrop && (abs(crop.minX - before.minX) > 0.002 || abs(crop.minY - before.minY) > 0.002
             || abs(crop.width - before.width) > 0.002 || abs(crop.height - before.height) > 0.002)
+        let settings = sliders.isEmpty ? nil : adjusted().detail
         saveButton?.isEnabled = false
         let key = outfit.key
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -555,8 +620,12 @@ final class AvatarEditorWindow: NSWindowController, NSWindowDelegate {
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                if var latest = CustomOutfit.find(key), !name.isEmpty, latest.title != name {
-                    latest.title = String(name.prefix(32))
+                if problem == nil, var latest = CustomOutfit.find(key) {
+                    if var settings {
+                        settings.contours = latest.detail?.contours
+                        latest.detail = settings
+                    }
+                    if !name.isEmpty { latest.title = String(name.prefix(32)) }
                     CustomOutfit.update(latest)
                 }
                 PetWindowController.reloadOutfit()

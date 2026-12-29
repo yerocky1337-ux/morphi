@@ -333,11 +333,11 @@ final class SidebarItemView: NSView {
         let titleColor: NSColor
 
         if isSelected {
-            fill = Theme.selectionTint(Theme.isLight ? 0.09 : 0.15)
+            fill = Theme.rowSelection
             iconColor = Theme.accent
             titleColor = Theme.text
         } else if isHovering {
-            fill = Theme.veil(0.06)
+            fill = Theme.rowHover
             iconColor = tint
             titleColor = tint
         } else {
@@ -1688,7 +1688,25 @@ final class NoraWindowController: NSWindowController, NSWindowDelegate {
         operation.addExecutionBlock { [weak self, weak operation] in
             guard let operation, !operation.isCancelled else { return }
             let home = FileManager.default.homeDirectoryForCurrentUser
-            let hits = PaletteSearch.files(matching: query, in: home) { operation.isCancelled }
+            var hits = PaletteSearch.files(matching: query, in: home) { operation.isCancelled }
+            let scopedFolders = FolderSearchScopeStore.shared.existingFolders()
+            if !scopedFolders.isEmpty, !operation.isCancelled {
+                let spotlightHits = FolderSpotlightSearcher.search(
+                    query: query,
+                    folders: scopedFolders,
+                    maxResults: 12,
+                    cancelled: { operation.isCancelled }
+                ).map { hit in
+                    SearchHit(
+                        title: hit.fileName,
+                        path: hit.folderDisplay,
+                        symbol: "doc.text.magnifyingglass",
+                        target: .file(hit.url),
+                        rank: hit.matchedByName ? 1 : 3
+                    )
+                }
+                hits.append(contentsOf: spotlightHits)
+            }
             DispatchQueue.main.async { [weak self, weak operation] in
                 guard let self, let operation, self.fileSearch === operation, !operation.isCancelled else { return }
                 self.fileSearch = nil
@@ -1787,6 +1805,15 @@ final class NoraWindowController: NSWindowController, NSWindowDelegate {
                     hits.append(SearchHit(title: command.title, path: "Команды", symbol: command.symbol,
                                           target: .command(command), rank: rank))
                 }
+            }
+            if let rank = SearchHit.rank(of: "Текстовые шаблоны", query: query) {
+                hits.append(SearchHit(title: "Текстовые шаблоны", path: "Инструменты", symbol: "doc.text",
+                                      target: .textTemplatesPanel, rank: rank))
+            }
+            for template in TextTemplateStore.shared.search(query) {
+                let rank = SearchHit.rank(of: template.name, query: query) ?? 2
+                hits.append(SearchHit(title: template.name, path: "Текстовый шаблон · Enter для копирования",
+                                      symbol: "doc.on.doc", target: .textTemplate(template.id), rank: rank))
             }
         }
         if searchScope.includes(.sections) { hits.append(contentsOf: sectionSearchHits(for: query)) }
@@ -1896,6 +1923,12 @@ final class NoraWindowController: NSWindowController, NSWindowDelegate {
             }
         case .shortcut(let id):
             Monitor.shared.toast(LaunchShortcutActions.open(id))
+        case .textTemplatesPanel:
+            TextTemplatesWindowController.show()
+        case .textTemplate(let id):
+            guard !AppLock.shared.isLocked,
+                  let template = TextTemplateStore.shared.templates.first(where: { $0.id == id }) else { return }
+            Monitor.shared.toast(TextTemplateStore.shared.insert(template))
         case .application(let url), .file(let url):
             if !Monitor.shared.openJournalFile(url, title: hit.title) {
                 Monitor.shared.toast("Не удалось открыть «\(hit.title)».")
@@ -3207,8 +3240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let controller = NoraWindowController()
         self.controller = controller
         // Вход по Touch ID или паролю Mac, если включён. Служебные запуски не запираем.
+        Monitor.shared.loadMemorySummarySettings()
         if !ProcessInfo.processInfo.environment.keys.contains(where: { $0.hasPrefix("NORA_") }), let window = controller.window {
             AppLock.shared.attach(to: window)
+            ClipboardHistoryWatcher.shared.start()
         }
 
         // Настройки: сказать, что вернули их из копии, и предложить свежие с другого Mac.
@@ -4214,6 +4249,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         themeDefaults.set("dark", forKey: InterfaceLayout.active.appearanceKey("nora_theme"))
         themeDefaults.set(["1": "sf:star", "2": "file:/x.png"], forKey: InterfaceLayout.active.appearanceKey("nora_sidebar_icons"))
         themeDefaults.set("секрет", forKey: "nora_api_key")
+        var requests = 0
+        for action in ["click_in_window", "type_in_window"] {
+            let allowed = NoraAgent.approval(mode: .risky, remote: false, risky: NoraAgent.requiresWindowApproval(action)) {
+                requests += 1
+                return false
+            }
+            check("отказ в управлении окном " + action, !allowed)
+        }
+        let remoteAllowed = NoraAgent.approval(mode: .never, remote: true, risky: NoraAgent.isRiskyShell("rm file")) {
+            requests += 1
+            return true
+        }
+        check("два запроса и запрет удалённого удаления", requests == 2 && !remoteAllowed)
+        check("лимит темы до разбора", ThemeShare.decode(String(repeating: " ", count: ImportLimits.theme)
+              + ThemeShare.encode(ThemeShare.current(name: "Т", defaults: themeDefaults))) == nil)
         let sharedTheme = ThemeShare.decode("Лови тему: " + ThemeShare.encode(ThemeShare.current(name: "Т", defaults: themeDefaults)))
         let hostile = ThemeShare.decode(#"{"format":"nora-theme","version":1,"name":"x","settings":{"nora_theme":"light","nora_telegram_token":"1"}}"#)
         themeDefaults.removePersistentDomain(forName: "nora.selftest.theme")

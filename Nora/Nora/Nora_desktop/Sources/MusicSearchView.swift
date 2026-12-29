@@ -35,12 +35,22 @@ final class MusicSearchView: NSView {
     var activePlaylistID: (() -> String?)?
 
     private var query = ""
+    var suggest: ((String) -> Void)?
+    var localSearch: Bool { scope.selectedSegment == 0 }
+    private var recent = [String]()
+    private var playFirst = false
+    private let filter = NSSegmentedControl(labels: ["Все", "Треки", "Артисты", "Альбомы"], trackingMode: .selectOne, target: nil, action: nil)
+    private final class ResultClick: NSClickGestureRecognizer {
+        var play: (() -> Void)?
+        @objc func activate() { play?() }
+    }
     private var filesOnly = false
     private var loadedFiles = false
     func configureFiles(open: @escaping () -> Void) {
         filesOnly = true
         let controls = scope.superview as? NSStackView
         scope.isHidden = true
+        filter.isHidden = true
         sourcesButton.isHidden = true
         let button = InstrumentButton("Открыть файл…")
         button.onTap = open
@@ -51,7 +61,7 @@ final class MusicSearchView: NSView {
     private let results = NSStackView.vertical(spacing: NoraUI.Space.medium, alignment: .leading)
     private let status = NSHostingView(rootView: MusicSearchStatus(content: .empty(
         title: "Найдите трек",
-        message: "Введите название трека или исполнителя и нажмите Enter."
+        message: "Начните вводить название или имя. Return включит первый результат."
     )))
     private let transferStatus = NSHostingView(rootView: MusicSearchStatus(content: .message("")))
     private let sourceNote = makeFlowLabel("", font: DesignSystem.Text.body.font, color: Theme.textDim)
@@ -82,6 +92,11 @@ final class MusicSearchView: NSView {
         scopes.addArrangedSubview(scope)
         scopes.addArrangedSubview(sourcesButton)
         column.addArrangedSubview(scopes)
+        filter.selectedSegment = 0
+        filter.target = self
+        filter.action = #selector(scopeChanged)
+        filter.setAccessibilityLabel("Искать по полю")
+        column.addArrangedSubview(filter)
         column.addArrangedSubview(sourceNote)
         sourceNote.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         cancelButton.isHidden = true
@@ -142,6 +157,7 @@ final class MusicSearchView: NSView {
 
     private func updateSourceNote() {
         let online = scope.selectedSegment == 1
+        filter.isHidden = online || filesOnly
         sourcesButton.isHidden = !online
         sourceNote.stringValue = scope.selectedSegment == 0
             ? "Треки из всех ваших плейлистов. Найденный трек можно включить или добавить в другой плейлист."
@@ -159,12 +175,14 @@ final class MusicSearchView: NSView {
         transferStatus.invalidateIntrinsicContentSize()
     }
 
-    func run(_ value: String) {
+    func run(_ value: String, play: Bool = false) {
+        playFirst = play && localSearch && value.count >= 2
         query = value
         search()
     }
 
     @objc private func scopeChanged() {
+        playFirst = false
         updateSourceNote()
         search()
     }
@@ -193,8 +211,17 @@ final class MusicSearchView: NSView {
         }
         if text.isEmpty {
             let hint = scope.selectedSegment == 1 ? "Введите название трека, имя исполнителя или ссылку."
-                : "Введите название трека или исполнителя и нажмите Enter."
+                : "Начните вводить название или имя. Return включит первый результат."
             showStatus(.empty(title: "Найдите трек", message: hint))
+            if localSearch {
+                let artists = Monitor.shared.playlists.prefix(4).flatMap { $0.tracks.prefix(3).compactMap(\.artist) }
+                var seen = Set<String>()
+                for value in (recent + artists).filter({ !$0.isEmpty && seen.insert($0).inserted }).prefix(6) {
+                    let button = InstrumentButton((recent.contains(value) ? "Недавно · " : "Исполнитель · ") + value)
+                    button.onTap = { [weak self] in self?.filter.selectedSegment = 0; self?.suggest?(value) }
+                    results.addArrangedSubview(button)
+                }
+            }
             cancelButton.isHidden = transfer == nil
             return
         }
@@ -277,8 +304,9 @@ final class MusicSearchView: NSView {
         libraryRevision = Monitor.shared.playlistRevision
         cancelButton.isHidden = transfer == nil
         let playlists = Monitor.shared.playlists
+        let field = filter.selectedSegment
         guard filesOnly || PlayerScreen.isLarge(playlists) else {
-            showLibraryHits(PlayerScreen.searchLibrary(text, in: playlists, limit: 80), playlists: playlists)
+            showLibraryHits(PlayerScreen.searchLibrary(text, in: playlists, limit: .max, filter: field), playlists: playlists)
             return
         }
         let id = searchID, revision = libraryRevision, local = filesOnly
@@ -299,7 +327,7 @@ final class MusicSearchView: NSView {
                 }
                 hits = await withTaskCancellationHandler(operation: { await job.value }, onCancel: { job.cancel() })
             } else {
-                hits = await PlayerScreen.searchAsync(text, in: playlists, limit: 80)
+                hits = await PlayerScreen.searchAsync(text, in: playlists, limit: .max, filter: field)
             }
             guard !Task.isCancelled, let self, self.searchID == id else { return }
             self.searchTask = nil
@@ -317,42 +345,76 @@ final class MusicSearchView: NSView {
         } else {
             showStatus(.message("Найдено треков: \(hits.count)"))
         }
-        appendLibraryHits(hits, playlists: playlists, start: 0)
-    }
-
-    private func appendLibraryHits(_ hits: [(playlist: Int, track: Int)], playlists: [Monitor.Playlist], start: Int) {
-        let end = min(start + MusicScreenPaging.firstPage, hits.count)
-        for hit in hits[start..<end] {
-            let playlist = playlists[hit.playlist]
-            let track = playlist.tracks[hit.track]
-            let row = resultRow(title: track.displayName, subtitle: [track.artist, playlist.name].compactMap { $0 }.joined(separator: " · "))
-            let play = InstrumentButton("Слушать")
+        let auto = playFirst
+        playFirst = false
+        guard !hits.isEmpty else { return }
+        if auto, window != nil, !isHiddenOrHasHiddenAncestor {
+            let hit = hits[0]
+            Monitor.shared.toast(Monitor.shared.playPlaylist(at:hit.playlist,startingAt:hit.track))
+            if !query.isEmpty { recent = Array(([query] + recent.filter { $0 != query }).prefix(6)) }
+        }
+        results.addArrangedSubview(hitWindow)
+        hitWindow.fit(results)
+        let term = query
+        hitWindow.update(hits.count, key: { index in
+            let hit = hits[index], list = playlists[hit.playlist], track = list.tracks[hit.track]
+            return [term,list.id,list.name,track.path,track.displayName,track.artist ?? "",track.album ?? ""]
+        }, bind: { [weak self] view,index in
+            guard let self, let cell = view as? HitCell else { return }
+            let hit = hits[index], playlist = playlists[hit.playlist], track = playlist.tracks[hit.track]
+            cell.row.titleLabel.stringValue = track.displayName
+            cell.row.setSubtitle([track.artist, track.album, playlist.name].compactMap { $0 }.joined(separator:" · "))
+            cell.track = track
+            let play = cell.play
             let playlistID = playlist.id
-            play.onTap = {
+            play.onTap = { [weak self] in
+                guard !AppLock.shared.isLocked else { return }
+                if let self, !term.isEmpty {
+                    self.recent = Array(([term] + self.recent.filter { $0 != term }).prefix(6))
+                }
                 guard let index = Monitor.shared.playlists.firstIndex(where: { $0.id == playlistID }),
                       let offset = PlayerScreen.index(of: track.path, hint: hit.track, in: Monitor.shared.playlists[index]) else { return }
                 Monitor.shared.toast(Monitor.shared.playPlaylist(at: index, startingAt: offset))
             }
-            row.addArrangedSubview(play)
-            let add = InstrumentButton("В плейлист…")
+            cell.click.play = play.onTap
+            let add = cell.add
             add.onTap = { [weak self] in
                 guard let self, let destination = self.choosePlaylist(),
                       let index = Monitor.shared.playlists.firstIndex(where: { $0.id == destination && !$0.isImported }) else { return }
                 Monitor.shared.toast(Monitor.shared.copyTrackToPlaylist(track, at: index))
             }
-            row.addArrangedSubview(add)
-        }
-        if end < hits.count {
-            let more = InstrumentButton("Ещё треки")
-            more.onTap = { [weak self, weak more] in
-                guard let self else { return }
-                guard self.libraryRevision == Monitor.shared.playlistRevision else { self.search(); return }
-                more?.removeFromSuperview()
-                self.appendLibraryHits(hits, playlists: playlists, start: end)
-            }
-            results.addArrangedSubview(more)
-        }
+        }) { _ in HitCell() }
     }
+
+    private final class HitCell: NSView {
+        let row = ListRowView(title:"")
+        let play = InstrumentButton("Слушать")
+        let add = InstrumentButton("В плейлист…")
+        let click = ResultClick()
+        var track: Monitor.PlaylistTrack?
+        init() {
+            super.init(frame:.zero)
+            addSubview(row)
+            row.pin(to:self)
+            click.numberOfClicksRequired = 2
+            click.target = click
+            click.action = #selector(ResultClick.activate)
+            row.addGestureRecognizer(click)
+            for album in [false,true] {
+                row.trailing.addArrangedSubview(ClosureButton(symbol:album ? "opticaldisc" : "person.crop.circle",tip:album ? "Открыть альбом" : "Открыть исполнителя") { [weak self] in
+                    if let track = self?.track { MusicPage.show(track,album:album) }
+                })
+            }
+            row.trailing.addArrangedSubview(ClosureButton(symbol:"dot.radiowaves.left.and.right",tip:"Играть радио") { [weak self] in
+                if let path = self?.track?.path { Monitor.shared.toast(Monitor.shared.startWave(from:path)) }
+            })
+            row.trailing.addArrangedSubview(play)
+            row.trailing.addArrangedSubview(add)
+        }
+        required init?(coder:NSCoder) { nil }
+    }
+
+    private let hitWindow = MusicViewport(pitch: 76)
 
     private func resultRow(title: String, subtitle: String) -> NSStackView {
         let row = NSStackView.horizontal(spacing: NoraUI.Space.medium)

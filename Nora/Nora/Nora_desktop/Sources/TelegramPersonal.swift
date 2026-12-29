@@ -140,10 +140,14 @@ enum TelegramPersonal {
         case "/note":
             guard validText(value) else { return "Введите текст заметки: /note Текст (до 500 знаков)." }
             monitor.addNote(value)
+            if monitor.noteSaveError != nil { return "Не удалось сохранить заметку." }
             return "Заметка сохранена. /menu_notes — открыть список."
         case "/note_view", "/delete_note":
             guard let index = resolve(value, texts: monitor.notes) else { return "Запись изменилась или была удалена. Откройте /menu_notes заново." }
-            if name == "/delete_note" { monitor.removeNote(at: index); return "Заметка удалена." }
+            if name == "/delete_note" {
+                monitor.removeNote(at: index)
+                return monitor.noteSaveError == nil ? "Заметка удалена." : "Не удалось удалить заметку."
+            }
             return "Заметка:\n" + String(monitor.notes[index].prefix(3400))
         case "/buy":
             guard validText(value) else { return "Введите покупку: /buy Молоко (до 500 знаков)." }

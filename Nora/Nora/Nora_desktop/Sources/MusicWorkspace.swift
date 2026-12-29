@@ -2,7 +2,7 @@ import AppKit
 
 /// The music browser stays mounted while a lyric view expands or collapses.
 /// Each child has its own scroll view. The bottom transport never moves.
-final class MusicWorkspace: NSView {
+final class MusicWorkspace: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
     let previous = MusicButton("chevron.left", "Назад по музыке", .tile)
     let next = MusicButton("chevron.right", "Вперёд по музыке", .tile)
@@ -61,7 +61,7 @@ final class MusicWorkspace: NSView {
         for item in [side, main, bottom, top, line] as [NSView] { addSubview(item) }
         for item in [brand, previous, next, home, library, transfer, add, lyrics, searchBG] as [NSView] { top.addSubview(item) }
         brand.font = .systemFont(ofSize: 24, weight: .heavy)
-        brand.textColor = MusicStyle.ink
+        applyPalette()
         searchBG.wantsLayer = true
         searchBG.layer?.backgroundColor = MusicStyle.chrome.cgColor
         searchBG.layer?.cornerRadius = 11
@@ -78,6 +78,7 @@ final class MusicWorkspace: NSView {
         search.toolTip = "Название песни, исполнитель или ссылка на музыку. Нажмите Return."
         search.lineBreakMode = .byTruncatingTail
         search.cell?.isScrollable = true
+        search.delegate = self
         search.target = self
         search.action = #selector(submit)
         (search.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
@@ -120,7 +121,31 @@ final class MusicWorkspace: NSView {
     }
     required init?(coder: NSCoder) { nil }
     deinit { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) } }
-    @objc private func submit() { onSearch?(search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    var onPreview: ((String) -> Void)?
+    private var preview: DispatchWorkItem?
+    func applyPalette() {
+        let light = MusicStyle.paletteIndex == 2 || (MusicStyle.paletteIndex != 1 && Theme.isLight)
+        top.wantsLayer = true
+        top.layer?.backgroundColor = MusicStyle.background.cgColor
+        brand.textColor = light ? .black : .white
+        for button in [previous, next, home, library, transfer, add, lyrics] {
+            button.contentTintColor = brand.textColor
+        }
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        preview?.cancel()
+        let value = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.contains("://"), (search.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.search.currentEditor() != nil,
+                  self.search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) == value else { return }
+            self.onPreview?(value)
+        }
+        preview = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
+    }
+    @objc private func submit() { preview?.cancel(); onSearch?(search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)) }
     func show(_ view: MusicLyricsPane?, as mode: MusicLyricsPane.Mode?) {
         guard let view, let mode else {
             detail?.stopClock()
@@ -142,7 +167,7 @@ final class MusicWorkspace: NSView {
         layoutSubtreeIfNeeded()
         view.resumeClock()
         view.focus()
-        if !Motion.off, let layer = view.layer {
+        if !MusicStyle.lite, let layer = view.layer {
             let effect = CATransition()
             effect.type = .fade
             effect.duration = 0.21

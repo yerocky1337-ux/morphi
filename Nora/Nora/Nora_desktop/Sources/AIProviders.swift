@@ -187,7 +187,7 @@ enum AIProviders {
 
     // MARK: Окно выбора
 
-    /// Сервис, модель, адрес и ключ. Ключ хранится в защищённом файле ~/.nora/secrets.json.
+    /// Сервис, модель, адрес и ключ. Ключ хранится в связке ключей macOS.
     @MainActor
     static func showSettings(adding: Bool = false, completion: @escaping () -> Void = {}) {
         let alert = NSAlert()

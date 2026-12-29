@@ -442,7 +442,7 @@ final class GesturesWindow: NSWindowController, NSWindowDelegate, NSTextViewDele
         let text = phrase.string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         Monitor.shared.addNote(text)
-        flash("Предложение сохранено в заметках")
+        flash(Monitor.shared.noteSaveError == nil ? "Предложение сохранено в заметках" : "Не удалось сохранить заметку")
     }
 
     @objc private func copyPhrase() {

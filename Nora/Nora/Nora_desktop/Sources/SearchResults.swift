@@ -16,6 +16,8 @@ struct SearchHit {
         case todo(String)
         case event(String)
         case shortcut(UUID)
+        case textTemplate(UUID)
+        case textTemplatesPanel
         case application(URL)
         case file(URL)
         case command(AppCommand)
@@ -41,6 +43,8 @@ struct SearchHit {
         case .todo(let id): return "todo:\(id)"
         case .event(let id): return "event:\(id)"
         case .shortcut(let id): return "shortcut:\(id)"
+        case .textTemplate(let id): return "textTemplate:\(id)"
+        case .textTemplatesPanel: return "window:textTemplates"
         case .settings(let tab, let section): return "settings:\(tab)|\(section ?? "")|\(title)"
         case .chat(let id, let exchange, let mine): return "chat:\(id):\(exchange):\(mine)"
         default: return "screen:\(path)|\(title)"

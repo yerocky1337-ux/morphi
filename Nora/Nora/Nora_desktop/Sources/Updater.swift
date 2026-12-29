@@ -222,18 +222,22 @@ final class Updater: NSObject {
 
         // Подпись: образ ровно тот, что выложил владелец ключа.
         guard let key = publicKey, let signature = Data(base64Encoded: release.signature),
-              let data = try? Data(contentsOf: dmg, options: .alwaysMapped),
+              let data = try? Data(contentsOf: dmg),
               key.isValidSignature(signature, for: data) else {
             throw AgentError(message: "подпись образа не сходится — ставить не буду")
         }
 
         setState(.installing(release.version))
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("nora-update-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         var handedOff = false
         defer { if !handedOff { try? FileManager.default.removeItem(at: work) } }
+        // Mount only the verified bytes, never reopen the shared download.
+        let verified = work.appendingPathComponent("verified.dmg")
+        try data.write(to: verified, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: verified.path)
         let mount = work.appendingPathComponent("mnt").path
-        let (attached, attachLog) = run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-noautoopen",
+        let (attached, attachLog) = run("/usr/bin/hdiutil", ["attach", verified.path, "-nobrowse", "-readonly", "-noautoopen",
                                                              "-mountpoint", mount])
         guard attached == 0 else { throw AgentError(message: "образ не открылся: \(attachLog.prefix(120))") }
         defer { _ = run("/usr/bin/hdiutil", ["detach", mount, "-force"]) }

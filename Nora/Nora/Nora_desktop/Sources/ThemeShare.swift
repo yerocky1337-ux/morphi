@@ -61,7 +61,7 @@ enum ThemeShare {
     /// Разобрать тему из файла или текста. Чужие ключи отбрасываются: тема не может поменять ничего,
     /// кроме оформления.
     static func decode(_ text: String) -> File? {
-        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"),
+        guard text.utf8.count <= ImportLimits.theme, let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
               let data = String(text[start...end]).data(using: .utf8),
               var file = try? JSONDecoder().decode(File.self, from: data), file.format == "nora-theme" else { return nil }
         file.settings = file.settings.filter { key, _ in keys.contains(key) || prefixes.contains(where: key.hasPrefix) }
@@ -76,6 +76,7 @@ enum ThemeShare {
                 if let int = Int(value) { defaults.set(int, forKey: key) } else if let double = Double(value) { defaults.set(double, forKey: key) }
             } else if raw.hasPrefix("#json:"), let data = String(raw.dropFirst(6)).data(using: .utf8),
                       let value = try? JSONSerialization.jsonObject(with: data) {
+                guard PropertyListSerialization.propertyList(value, isValidFor: .binary) else { continue }
                 defaults.set(value, forKey: key)
             } else {
                 defaults.set(raw, forKey: key)
@@ -121,8 +122,10 @@ enum ThemeShare {
     }
 
     static func openFile(_ url: URL) {
-        guard let text = try? String(contentsOf: url, encoding: .utf8), let file = decode(text) else {
-            Monitor.shared.toast("Это не тема Норы")
+        guard !AppLock.shared.blocksExternalInput, url.isFileURL else { return }
+        guard let data = ImportLimits.read(url, maxBytes: ImportLimits.theme),
+              let text = String(data: data, encoding: .utf8), let file = decode(text) else {
+            Monitor.shared.toast("Не удалось прочитать тему Норы (до 1 МиБ)")
             return
         }
         offer(file)
@@ -145,7 +148,9 @@ enum ThemeShare {
         alert.addButton(withTitle: "Поставить")
         alert.addButton(withTitle: "Сначала сохранить свою")
         alert.addButton(withTitle: "Отмена")
-        switch alert.runModal() {
+        let response = alert.runModal()
+        guard !AppLock.shared.isLocked else { return }
+        switch response {
         case .alertFirstButtonReturn:
             apply(file)
             SettingsSync.relaunch()

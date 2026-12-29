@@ -9,17 +9,17 @@ enum Pistachio {
         NSColor(srgbRed: CGFloat(rgb >> 16 & 255) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
                 blue: CGFloat(rgb & 255) / 255, alpha: 1)
     }
-    static var paper: NSColor { color(Theme.isLight ? 0xFDFEFB : 0x191D19) }
-    static var sidebar: NSColor { color(Theme.isLight ? 0xF0F3EB : 0x222722) }
-    static var ink: NSColor { color(Theme.isLight ? 0x20261E : 0xF3F5EE) }
-    static var muted: NSColor { DesignSystem.increasedContrast ? ink : color(Theme.isLight ? 0x636D60 : 0xADB5A9) }
-    static var line: NSColor { DesignSystem.increasedContrast ? muted : color(Theme.isLight ? 0xE1E6DD : 0x343B33) }
-    static var green: NSColor { color(Theme.isLight ? 0x507533 : 0xAAD373) }
+    static var paper: NSColor { DesignSystem.canvas.resolve(Theme.isLight) }
+    static var sidebar: NSColor { DesignSystem.canvasHighlight.resolve(Theme.isLight) }
+    static var ink: NSColor { DesignSystem.ink.resolve(Theme.isLight) }
+    static var muted: NSColor { DesignSystem.muted.resolve(Theme.isLight) }
+    static var line: NSColor { DesignSystem.increasedContrast ? muted : color(Theme.isLight ? 0xD9E5D6 : 0x35483D) }
+    static var green: NSColor { DesignSystem.accent.resolve(Theme.isLight) }
     static var lime: NSColor { color(Theme.isLight ? 0xA8D475 : 0xAAD373) }
     static var onLime: NSColor { color(0x203216) }
-    static var selection: NSColor { color(Theme.isLight ? 0xDCECCB : 0x394B30) }
-    static var bubble: NSColor { color(Theme.isLight ? 0xEDF5E4 : 0x283524) }
-    static var surface: NSColor { color(Theme.isLight ? 0xFFFFFF : 0x252B25) }
+    static var selection: NSColor { DesignSystem.selection.resolve(Theme.isLight) }
+    static var bubble: NSColor { color(Theme.isLight ? 0xE2F2DB : 0x223D2D) }
+    static var surface: NSColor { DesignSystem.surface.resolve(Theme.isLight) }
 
     private static let loadFaces: Void = {
         for name in ["Inter-Regular", "Inter-SemiBold", "Inter-Italic", "Inter-SemiBoldItalic"] {
@@ -163,8 +163,8 @@ enum Pistachio {
         paragraph.lineBreakMode = .byTruncatingTail
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
         if strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        let h = ceil(font.ascender - font.descender + font.leading)
-        let box = NSRect(x: rect.minX, y: (rect.midY - h / 2).rounded(), width: rect.width, height: h + 2)
+        let h = ceil(("Ау" as NSString).size(withAttributes: [.font: font]).height)
+        let box = NSRect(x: rect.minX.rounded(), y: (rect.midY - h / 2).rounded(), width: rect.width, height: h + 2)
         (text as NSString).draw(in: box, withAttributes: attributes)
     }
 }
@@ -259,6 +259,12 @@ class PistachioButton: NSButton {
     required init?(coder: NSCoder) { nil }
     @objc private func pressed() { run?(self) }
 
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        let r = kind == .round ? bounds.width / 2 : DesignSystem.Radius.control
+        NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
+    }
+
     override var intrinsicContentSize: NSSize {
         let text = (title as NSString).size(withAttributes: [.font: font ?? Pistachio.font(14)]).width
         return NSSize(width: kind == .icon || kind == .round ? 44 : max(44, ceil(text) + (glyph.isEmpty ? 24 : 52)), height: 44)
@@ -280,21 +286,27 @@ class PistachioButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         let primary = kind == .primary || kind == .round
         let hasText = kind != .icon && kind != .round
-        let ink = foreground ?? (primary ? Pistachio.onLime : (kind == .quiet ? Pistachio.green : Pistachio.ink))
+        let role: DesignSystem.ButtonRole = primary ? .primary : active ? .selected : .ghost
+        let colors = role.colors(light: Theme.isLight, hovered: hovering && isEnabled, down: isHighlighted)
+        let ink = foreground ?? (kind == .quiet ? Pistachio.green : colors.ink)
         let tint = glyphColor ?? (primary ? ink : (kind == .nav && !active ? Pistachio.muted : ink))
-        let radius: CGFloat = kind == .round ? bounds.width / 2 : 10
-        let bg = fill ?? (primary ? Pistachio.lime : (active ? Pistachio.selection : .clear))
-        let rect = bounds.insetBy(dx: kind == .icon ? 2 : 0, dy: kind == .round ? 0 : max(0, (bounds.height - (kind == .nav ? 36 : 35)) / 2))
+        let radius: CGFloat = kind == .round ? bounds.width / 2 : DesignSystem.Radius.control
+        let bg = fill ?? colors.fill
+        let rect = bounds.insetBy(dx: kind == .icon ? 2 : 0, dy: kind == .round ? 0 : max(0, (bounds.height - 36) / 2))
         if bg != .clear { Pistachio.fill(rect, radius: radius, color: bg) }
-        if isEnabled && (hovering || isHighlighted) {
-            Pistachio.fill(rect, radius: radius, color: ink.withAlphaComponent(isHighlighted ? 0.16 : 0.075))
+        if active {
+            let mark = NSRect(x: rect.minX + 3, y: rect.midY - 8, width: 3, height: 16)
+            Pistachio.fill(mark, radius: 1.5, color: tint)
+        }
+        if fill != nil && isEnabled && (hovering || isHighlighted) {
+            Pistachio.fill(rect, radius: radius, color: ink.withAlphaComponent(isHighlighted ? DesignSystem.pressed : DesignSystem.hover))
         }
         let alpha: CGFloat = isEnabled ? 1 : 0.5
         let icon = alternateIcon ?? Pistachio.icon(glyph)
         let theFont = font ?? Pistachio.font(14)
         let textWidth = (title as NSString).size(withAttributes: [.font: theFont]).width
         let offset = icon == nil ? 0 : glyphSize + 10
-        let dx = alignLeading ? leading : max(4, (bounds.width - textWidth - offset) / 2)
+        let dx = alignLeading ? leading : max(4, ((bounds.width - textWidth - offset) / 2).rounded())
         if let icon {
             let frame = NSRect(x: hasText ? dx : (bounds.width - glyphSize) / 2, y: (bounds.height - glyphSize) / 2,
                                width: glyphSize, height: glyphSize)

@@ -8,7 +8,7 @@ private typealias NoraLocalState<Value> = SwiftUI.State<Value>
 enum NoraUI {
     typealias Space = DesignSystem.Spacing
     enum Radius {
-        static let control = DesignSystem.Radius.control + Space.half
+        static let control = DesignSystem.Radius.control
         static let card = DesignSystem.Radius.card + Space.half
         static let panel = DesignSystem.Radius.panel + Space.half
         static let toolbar = DesignSystem.Radius.toolbar + Space.half
@@ -25,15 +25,19 @@ enum NoraUI {
     static let metric = Font.title2.weight(.semibold).monospacedDigit()
     static let icon = Font.system(size: DesignSystem.IconSize.inline, weight: .medium)
 
-    static let canvas = Color(nsColor: .windowBackgroundColor)
-    static let surface = Color(nsColor: .controlBackgroundColor)
-    static let raised = Color(nsColor: .textBackgroundColor)
-    static let rule = Color(nsColor: .separatorColor)
-    static let secondaryInk = Color(nsColor: NSColor(name: nil) { appearance in
-        secondaryTone.resolve(appearance.bestMatch(from: [.darkAqua, .aqua]) != .darkAqua)
-    })
+    private static func dynamic(_ token: DesignSystem.SemanticColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            token.resolve(appearance.bestMatch(from: [.darkAqua, .aqua]) != .darkAqua)
+        })
+    }
+
+    static let canvas = dynamic(DesignSystem.canvas)
+    static let surface = dynamic(DesignSystem.surface)
+    static let raised = dynamic(DesignSystem.raised)
+    static let rule = dynamic(DesignSystem.separator)
+    static let secondaryInk = dynamic(DesignSystem.secondaryInk)
     static let focus = Color(nsColor: .keyboardFocusIndicatorColor)
-    static let hover = Color(nsColor: .quaternaryLabelColor)
+    static let hover = Color.primary.opacity(DesignSystem.hover)
     static let frameWidth: CGFloat = 0.5
     static let contrastFrameWidth: CGFloat = 1
     static let windowRadius = Radius.toolbar + Space.small
@@ -44,7 +48,7 @@ enum NoraUI {
     static let levelPulse = 0.20
 
     static func ink(_ scheme: ColorScheme) -> Color {
-        Color(nsColor: inkTone.resolve(scheme == .light))
+        Color(nsColor: DesignSystem.ink.resolve(scheme == .light))
     }
 
     static func accent(_ scheme: ColorScheme) -> Color {
@@ -56,22 +60,17 @@ enum NoraUI {
     }
 
     static func success(_ scheme: ColorScheme) -> Color {
-        Color(nsColor: successTone.resolve(scheme == .light))
+        Color(nsColor: DesignSystem.success.resolve(scheme == .light))
     }
 
     static func warning(_ scheme: ColorScheme) -> Color {
-        Color(nsColor: warningTone.resolve(scheme == .light))
+        Color(nsColor: DesignSystem.warning.resolve(scheme == .light))
     }
 
     static func danger(_ scheme: ColorScheme) -> Color {
-        Color(nsColor: dangerTone.resolve(scheme == .light))
+        Color(nsColor: DesignSystem.danger.resolve(scheme == .light))
     }
 
-    private static let inkTone = DesignSystem.Tone(0x1F2126, 0xF1F2F5)
-    private static let secondaryTone = DesignSystem.Tone(0x51565F, 0xBBC2CD)
-    private static let successTone = DesignSystem.Tone(0x246441, 0x93DBAF)
-    private static let warningTone = DesignSystem.Tone(0x815405, 0xF6CA7C)
-    private static let dangerTone = DesignSystem.Tone(0x982D29, 0xFFAAA1)
 }
 
 private struct NoraGlassEnabledKey: EnvironmentKey {
@@ -319,6 +318,7 @@ struct SegmentedControl<Option: Hashable>: View {
             }
         }
         .pickerStyle(.segmented)
+        .frame(minHeight: DesignSystem.workspaceTarget)
         .tint(NoraUI.accent(scheme))
         .labelsHidden()
         .accessibilityLabel(title)
@@ -335,27 +335,32 @@ struct NoraControlStyle: ButtonStyle {
     @NoraLocalState private var hovered = false
     var radius: CGFloat = NoraUI.Radius.control
     var prominent = false
+    var role: DesignSystem.ButtonRole = .ghost
+    var loading = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius)
-        let highlighted = enabled && (hovered || configuration.isPressed)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let current: DesignSystem.ButtonRole = configuration.role == .destructive ? .danger : prominent ? .primary : role
+        let paint = current.colors(light: scheme == .light, hovered: enabled && hovered,
+                                   down: enabled && configuration.isPressed)
+        let outlined = current == .danger || current == .secondary
         configuration.label
-            .foregroundStyle(prominent ? NoraUI.accentInk(scheme) : .primary)
-            .background {
-                if prominent {
-                    shape.fill(NoraUI.accent(scheme))
-                }
-                if highlighted {
-                    shape.fill(NoraUI.hover)
-                }
-            }
+            .opacity(loading ? 0 : 1)
+            .foregroundStyle(Color(nsColor: paint.ink))
+            .frame(minWidth: DesignSystem.workspaceTarget, minHeight: DesignSystem.workspaceTarget)
+            .background(shape.fill(Color(nsColor: paint.fill)))
             .overlay {
-                shape.strokeBorder(focused ? NoraUI.focus : .clear, lineWidth: NoraUI.contrastFrameWidth)
+                if loading { ProgressView().controlSize(.small).tint(Color(nsColor: paint.ink)) }
+                shape.strokeBorder(focused ? Color(nsColor: DesignSystem.focus.resolve(scheme == .light)) :
+                    outlined ? Color(nsColor: paint.ink).opacity(DesignSystem.outlineOpacity) : .clear, lineWidth: focused ? 2 : 1)
+                    .padding(focused ? -3 : 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            .opacity(enabled ? 1 : 0.5)
+            .opacity(enabled || loading ? 1 : 0.55)
             .contentShape(shape)
+            .animation(reduceMotion ? nil : .easeOut(duration: DesignSystem.duration), value: configuration.isPressed)
             .onHover { hovered = $0 }
     }
 }
@@ -370,27 +375,20 @@ struct ChipButton: View {
 
     var body: some View {
         Button(action: action) {
-            GlassCard(radius: NoraUI.Radius.panel, padding: 0, interactive: true) {
-                Group {
-                    if let symbol {
-                        Label(title, systemImage: isSelected ? "checkmark" : symbol)
-                    } else if isSelected {
-                        Label(title, systemImage: "checkmark")
-                    } else {
-                        Text(title)
-                    }
+            Group {
+                if isSelected {
+                    Label(title, systemImage: "checkmark")
+                } else if let symbol {
+                    Label(title, systemImage: symbol)
+                } else {
+                    Text(title)
                 }
-                .font(NoraUI.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? NoraUI.accent(scheme) : NoraUI.ink(scheme))
-                .padding(.horizontal, NoraUI.Space.small)
-                .padding(.vertical, NoraUI.Space.half)
-                .background(NoraUI.surface, in: Capsule())
-                .padding(.horizontal, NoraUI.Space.half)
-                .frame(minHeight: NoraUI.controlHeight)
-                .contentShape(Rectangle())
             }
+            .font(NoraUI.caption.weight(isSelected ? .semibold : .medium))
+            .padding(.horizontal, NoraUI.Space.small)
+            .frame(minHeight: NoraUI.controlHeight)
         }
-        .buttonStyle(NoraControlStyle(radius: NoraUI.Radius.panel))
+        .buttonStyle(NoraControlStyle(role: isSelected ? .selected : .ghost))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .help(help ?? title)
     }

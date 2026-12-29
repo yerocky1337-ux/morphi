@@ -12,13 +12,13 @@ try:
 except ImportError:
     pass  # python-dotenv не установлен — работаем с переменными окружения
 
-SERVER_HOST = os.getenv("Nora_HOST", "0.0.0.0")
+SERVER_HOST = "127.0.0.1"
 SERVER_PORT = int(os.getenv("Nora_PORT", "8765"))
 
 MQTT_BROKER = os.getenv("MQTT_BROKER", "localhost")
-MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_PORT = int(os.getenv("MQTT_PORT", "8883"))
 # Безопасность MQTT: TLS + логин/пароль (настраиваются на брокере Mosquitto)
-MQTT_TLS = os.getenv("MQTT_TLS", "false").lower() in ("1", "true", "yes", "on")
+MQTT_TLS = os.getenv("MQTT_TLS", "true").lower() in ("1", "true", "yes", "on")
 MQTT_USER = os.getenv("MQTT_USER", "")
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD", "")
 MQTT_TOPIC_COMMAND = "nora/command"
@@ -50,11 +50,13 @@ BRAIN_FILE = "brain.json"
 MAX_MEMORY_ITEMS = 500
 
 # ─── Безопасность ──────────────────────────────────────────────
-# Telegram: токен бота и allowlist chat_id (через запятую)
+# Telegram: токен бота и allowlist user_id (через запятую)
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_ALLOWED_IDS = [int(x) for x in os.getenv("TELEGRAM_ALLOWED_IDS", "").replace(" ", "").split(",") if x.isdigit()]
+_owner_id = os.getenv("TELEGRAM_OWNER_ID", "").strip()
+TELEGRAM_OWNER_ID = int(_owner_id) if _owner_id.isdecimal() else None
+TELEGRAM_ALLOWED_IDS = [int(x) for x in os.getenv("TELEGRAM_ALLOWED_IDS", "").split(",") if x.strip().isdecimal()]
 
-# Веб-дашборд: токен доступа (если задан — дашборд закрыт авторизацией)
+# REST API: обязательный токен доступа
 DASHBOARD_TOKEN = os.getenv("DASHBOARD_TOKEN", "")
 DASHBOARD_PORT = int(os.getenv("DASHBOARD_PORT", "5000"))
 

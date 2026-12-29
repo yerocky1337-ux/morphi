@@ -23,7 +23,7 @@ source = p.read_text()
 anchor = "// MARK: - Точка входа"
 assert source.count(anchor) == 1
 source = source.replace(anchor, anchor + '''
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--test-components" {
+if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--test-components" {
     do {
         try MainActor.assumeIsolated {
             try ComponentShowcase.run(output: URL(fileURLWithPath: CommandLine.arguments[2]))
@@ -56,4 +56,10 @@ PATH="$SCRATCH/tools:$PATH" ./build.sh --native
 mkdir -p runner/bin
 ln -s "$SCRATCH/Nora Desktop.app/Contents/Frameworks" runner/Frameworks
 cp 'Nora Desktop.app/Contents/MacOS/NoraDesktop' runner/bin/nora-component-check
-NORA_PLAIN_COLORS=1 runner/bin/nora-component-check --test-components "$DESTINATION"
+NORA_PLAIN_COLORS=1 runner/bin/nora-component-check --test-components "$DESTINATION" -nora_interface_layout modern
+
+if [[ "$SHOWCASE" == */ComponentShowcase.swift ]]; then
+    for layout in pistachio studio classic; do
+        NORA_PLAIN_COLORS=1 runner/bin/nora-component-check --test-components "$DESTINATION/$layout" -nora_interface_layout "$layout"
+    done
+fi

@@ -254,3 +254,93 @@ while delayed == nil && Date() < deadline { RunLoop.main.run(until:Date().adding
 guard case .failure(is CancellationError)? = delayed else { fatalError("import after removal") }
 precondition(beforeRemoval == monitor.playlistRevision)
 print("OK: сохранение последней ревизии без обгона, отмена импорта при удалении")
+
+let sampleList = Monitor.Playlist(id:"samples",name:"Test",tracks:[
+    .init(path:"/a",displayName:"Песня",artist:"А"),
+    .init(path:"/b",displayName:"Песня",artist:"Б")
+])
+let matched = MusicImportPlan.matchList("а - песня\nА — Песня\nПесня\nБ – Песня\nНет", in:[sampleList])
+precondition(matched.tracks.map(\.path) == ["/a","/b"] && matched.missing == ["Песня","Нет"])
+print("OK: импорт списка, дубли и неоднозначные названия")
+
+extension Monitor {
+    func checkRadioQueue() {
+        playlistQueue = ["/played","/first","/second","/third"]
+        playlistIndex = 1
+        moveInQueue(2, by:-2)
+        precondition(playlistQueue == ["/played","/third","/first","/second"])
+        moveInQueue(0, by:-1)
+        shuffleUpcoming()
+        precondition(playlistQueue.first == "/played" && playlistQueue.dropFirst().sorted() == ["/first","/second","/third"])
+        radioActive = true
+        for _ in 0..<20 {
+            let previous = playlistQueue.last
+            playlistIndex = playlistQueue.count
+            let next = advanceInQueue()
+            precondition(next != previous && playlistIndex == 1 && playlistQueue.count == 4)
+        }
+        clearUpNext()
+        precondition(!radioActive && playlistQueue.count == 1)
+    }
+}
+let session = Monitor()
+session.checkRadioQueue()
+let newListID = session.importMatched(matched.tracks)
+precondition(session.playlists.first?.id == newListID && session.playlists.first?.tracks == matched.tracks)
+let waveSample = sampleList.tracks + sampleList.tracks + [.init(path:"/c", displayName:"Скрытая",disliked:true)]
+let radio = Monitor.waveOrder(seedArtist:"А",seedPath:"/a",tracks:waveSample,artistLog:[:],songLog:[:],random:false)
+precondition(radio == ["/b"])
+let stream = Monitor.waveOrder(seedArtist:nil,seedPath:nil,tracks:waveSample,artistLog:["day":["Б":60]],songLog:[:],random:false)
+precondition(stream == ["/b","/a"])
+print("OK: перенос в начало, перемешивание, 20 циклов радио, очистка и персональный порядок")
+
+var record = sampleList
+record.tracks[0].album = "I"
+record.tracks.append(.init(path:"/c",displayName:"Другая",artist:"а",album:"II"))
+let seed = record.tracks[0]
+var artists = MusicImportPlan.ArtistIndex()
+precondition(!artists.update([]))
+var emptyList = record
+emptyList.tracks = []
+var lateList = record
+lateList.tracks = Array(repeating:seed,count:16) + [.init(path:"/late",displayName:"Late",artist:" Б ")]
+var fullLibrary = Array(repeating:emptyList,count:12) + [lateList]
+precondition(artists.update(fullLibrary) && artists.seeds.last?.path == "/late")
+fullLibrary[12].name = "Новое имя"
+precondition(!artists.update(fullLibrary))
+precondition(artists.update([]) && artists.seeds.isEmpty)
+precondition(MusicImportPlan.newTracks([seed,seed],in:emptyList) == [seed])
+precondition(MusicImportPlan.newTracks([seed],in:record).isEmpty)
+precondition(MusicImportPlan.page(seed,album:false,library:[record,record]).count == 2)
+precondition(MusicImportPlan.page(seed,album:true,library:[record]) == [seed])
+precondition(MusicImportPlan.page(record.tracks[1],album:true,library:[record]) == [record.tracks[1]])
+precondition(MusicImportPlan.visible(1200,top:760,bottom:1520,pitch:76) == 9..<21)
+precondition(MusicImportPlan.visible(1200,top:100000,bottom:100100,pitch:76).isEmpty)
+let onlineSeed = Monitor.PlaylistTrack(path:byTrack,displayName:"Песня",artist:"А")
+precondition(MusicImportPlan.replacement(onlineSeed,in:[record]) == seed)
+record.tracks.append(.init(path:"/d",displayName:"Песня",artist:"А"))
+precondition(MusicImportPlan.replacement(onlineSeed,in:[record]) == nil)
+precondition(MusicImportPlan.matchList(MusicImport.textList(sampleList.tracks),in:[sampleList]).tracks == sampleList.tracks)
+let handle = MusicImportPlan.stage([],total:3)
+let snapshot = try MusicImportPlan.fetch(handle) { _,_ in }
+precondition(snapshot.1 == 3 && snapshot.0.isEmpty)
+precondition((try? MusicImportPlan.fetch(handle) { _,_ in }) == nil)
+print("OK: исполнитель, альбом, диапазон строк, замена, экспорт и одноразовый план")
+var sparse = onlineSeed
+sparse.artist = "  "
+precondition(MusicImportPlan.page(sparse,album:false,library:[record]) == [sparse])
+precondition(MusicImportPlan.replacement(sparse,in:[record]) == nil)
+precondition(MusicImportPlan.replacement(onlineSeed,in:[.init(id:"remote",name:"Сервис",tracks:[onlineSeed])]) == nil)
+let firstWindow = MusicImportPlan.visible(1200,top:0,bottom:380,pitch:76)
+let secondWindow = MusicImportPlan.visible(1200,top:152,bottom:532,pitch:76)
+precondition(firstWindow == 0..<6 && Set(secondWindow).subtracting(firstWindow) == [6,7])
+precondition(MusicImportPlan.visible(0,top:-120,bottom:480,pitch:76).isEmpty)
+precondition(MusicImportPlan.visible(1200,top:91124,bottom:92000,pitch:76) == 1198..<1200)
+let previewTrack = MusicImport.Track(title:"Песня",artists:"А",duration:120,coverURL:nil,webURL:byTrack,available:true)
+let previewList = MusicImport.Playlist(title:"Проверка",coverURL:nil,tracks:[previewTrack])
+let previewHandle = MusicImportPlan.stage([.init(link:byTrack,remote:previewList)],total:2)
+let approvedData = try MusicImportPlan.fetch(previewHandle) { _,_ in }
+let approvedPlans = MusicImportPlan.prepare(approvedData.0,library:[])
+precondition(approvedData.1 == 2 && approvedPlans.first?.list.tracks.first?.path == byTrack)
+precondition((try? MusicImportPlan.fetch(previewHandle) { _,_ in }) == nil)
+print("OK: границы окна, неполные данные, подтверждённый снимок ссылки")

@@ -225,6 +225,9 @@ enum VideoAvatarMaker {
         var outfit = CustomOutfit(key: key, title: title, file: key + "/f000.png")
         outfit.cutout = key + "/f000.png"
         outfit.faceChecked = true
+        if let reference = written.first {
+            outfit.detail = CustomOutfit.withDetectedFace(outfit, source: reference).detail
+        }
         outfit.frameCount = cuts.count
         outfit.preferredReferenceIndex = savedReferenceIndex
         outfit.fps = fps
@@ -301,9 +304,9 @@ enum VideoAvatarMaker {
         var mask = CIImage(cvPixelBuffer: buffer)
         mask = mask.transformed(by: CGAffineTransform(scaleX: image.extent.width / mask.extent.width,
                                                       y: image.extent.height / mask.extent.height))
-        let radius = max(2, image.extent.height / 160)
+        let radius = max(0.6, image.extent.height / 1600)
         mask = mask.clampedToExtent()
-            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: radius])
+            .applyingFilter("CIMorphologyMinimum", parameters: [kCIInputRadiusKey: radius])
             .applyingGaussianBlur(sigma: Double(radius) / 2)
             .cropped(to: image.extent)
         let output = image.applyingFilter("CIBlendWithMask", parameters: [
@@ -920,7 +923,7 @@ struct FrameLibrary {
         for (index, item) in calm.enumerated() where index % step == 0 && rest.count < restCount && index > 0 {
             rest.append(item.0)
         }
-        let talk = usable.map { (image: $0.0, open: $0.1.mouth) }.sorted { $0.open < $1.open }
+        let sortedSpeech = usable.map { (image: $0.0, open: $0.1.mouth) }.sorted { $0.open < $1.open }
         let closed = known.filter { $0.1.eyes < eyesMedian * 0.55 }.min { $0.1.eyes < $1.1.eyes }
         // Живой покой ставим к опорной позе по лицу: внутри куска остаётся настоящее движение тела
         // (дыхание, плечи, руки), а переход к речи не прыгает.
@@ -945,8 +948,15 @@ struct FrameLibrary {
                     living = Array(living.prefix(drift))
                 }
                 if living.count < 12 { living = [] }
+                else { living += living.dropFirst().dropLast().reversed() }
             }
         }
+        // Preserve both extremes while dropping nearly identical speech poses.
+        var talk = Array(sortedSpeech.prefix(1))
+        for frame in sortedSpeech.dropFirst() where frame.open - (talk.last?.open ?? 0) >= 0.012 {
+            talk.append(frame)
+        }
+        if let last = sortedSpeech.last, talk.last?.open != last.open { talk.append(last) }
         return FrameLibrary(rest: rest, talk: talk, blink: closed.flatMap(aligned), idle: living)
     }
 

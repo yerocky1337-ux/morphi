@@ -107,7 +107,7 @@ final class MemoryScreen: ScreenView, NSTextFieldDelegate {
 
         let hint = NSStackView.vertical(spacing: 4, alignment: .leading)
         hint.addArrangedSubview(Instrument.capsLabel("скажите Норе", color: Instrument.inkFaint, size: 9))
-        for line in ["«Запомни, что я люблю кофе»", "«Меня зовут Аня»", "«Что ты обо мне знаешь?»", "«Забудь про кофе»"] {
+        for line in ["«Запомни, что я пью чай»", "«Меня зовут Аня»", "«Что ты обо мне знаешь?»", "«Забудь про кофе»"] {
             hint.addArrangedSubview(makeLabel(line, font: Theme.text(12), color: Instrument.inkFaint))
         }
         column.addArrangedSubview(hint)
