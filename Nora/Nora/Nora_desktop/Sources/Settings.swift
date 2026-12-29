@@ -70,6 +70,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         ("Оформление", "paintpalette", ["Оформление"]),
         ("Обновления", "arrow.down.app", ["Обновления"]),
         ("Telegram", "paperplane", ["Telegram"]),
+        ("Сервер", "server.rack", ["Сервер Норы"]),
         ("Расписание", "calendar.badge.clock", ["Задачи по расписанию", "Фокус"]),
         ("Помощь", "questionmark.circle", ["Как устроена Нора", "Поддержка"]),
     ]
@@ -1069,6 +1070,76 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         availability.maximumNumberOfLines = 0
         add(availability)
 
+        // Сервер Норы (многопользовательский server10 в Google Colab или локально).
+        section("Сервер Норы")
+        if including {
+            let client = NoraServer10Client.shared
+            let statusText: String
+            if client.isAuthenticated {
+                let user = client.username ?? "пользователь"
+                let role = client.role ?? "user"
+                if let last = client.lastSyncDate {
+                    let fmt = DateFormatter()
+                    fmt.dateFormat = "dd.MM HH:mm"
+                    statusText = "Подключено: \(user) (\(role)). Последняя синхронизация: \(fmt.string(from: last))."
+                } else {
+                    statusText = "Подключено: \(user) (\(role)). Синхронизация ещё не выполнялась."
+                }
+            } else {
+                statusText = "Не подключено. Нора работает локально."
+            }
+            add(makeLabel(statusText, font: Theme.text(13, .semibold),
+                          color: client.isAuthenticated ? Theme.accent : Theme.textMuted), after: 8)
+
+            server10URLField.stringValue = client.baseURLString
+            server10URLField.placeholderString = "https://xxxx.trycloudflare.com"
+            server10URLField.setAccessibilityLabel("HTTPS-адрес сервера Норы")
+            server10URLField.translatesAutoresizingMaskIntoConstraints = false
+            add(makeLabel("Адрес сервера (HTTPS)", font: Theme.text(12, .semibold)), after: 4)
+            add(server10URLField, after: 8)
+            add(row([makePillButton("Проверить связь", symbol: "bolt.horizontal", height: 30,
+                                    target: self, action: #selector(testServer10))]), after: 10)
+
+            if client.isAuthenticated {
+                add(ToggleRow(title: "Автосинхронизация заметок и памяти",
+                              subtitle: "Новые заметки и факты отправляются на сервер в фоне; при недоступности остаются локально",
+                              symbol: "arrow.triangle.2.circlepath", isOn: client.isAutoSyncEnabled) { on in
+                    NoraServer10Client.shared.isAutoSyncEnabled = on
+                }, after: 8)
+                var actions: [NSView] = [
+                    makePillButton("Синхронизировать сейчас", symbol: "arrow.triangle.2.circlepath", style: .accent, height: 30,
+                                   target: self, action: #selector(syncServer10)),
+                ]
+                if client.isAdmin {
+                    actions.append(makePillButton("Создать инвайт-код", symbol: "person.badge.plus", height: 30,
+                                                  target: self, action: #selector(createServer10Invite)))
+                }
+                actions.append(makePillButton("Выйти", symbol: "rectangle.portrait.and.arrow.right", height: 30,
+                                              target: self, action: #selector(logoutServer10)))
+                add(row(actions), after: 10)
+            } else {
+                server10UserField.placeholderString = "Логин (например, owner или alice)"
+                server10UserField.setAccessibilityLabel("Логин на сервере")
+                server10PassField.placeholderString = "Пароль (12+ символов)"
+                server10PassField.setAccessibilityLabel("Пароль на сервере")
+                server10InviteField.placeholderString = "Инвайт-код (только для регистрации)"
+                server10InviteField.setAccessibilityLabel("Инвайт-код")
+                for field in [server10UserField, server10PassField, server10InviteField] {
+                    field.translatesAutoresizingMaskIntoConstraints = false
+                    add(field, after: 6)
+                }
+                add(row([makePillButton("Войти", symbol: "person.crop.circle.badge.checkmark", style: .accent, height: 30,
+                                        target: self, action: #selector(loginServer10)),
+                         makePillButton("Регистрация по инвайту", symbol: "person.badge.plus", height: 30,
+                                        target: self, action: #selector(registerServer10))]), after: 10)
+            }
+
+            let colabNote = makeNote("Сервер Google Colab работает временно (idle 30–90 мин, до ~12 ч). После перезапуска ноутбука вставьте новый URL из MyDrive/NoraServer/data/CURRENT_URL.txt. Токены хранятся в связке ключей macOS.")
+            colabNote.font = Theme.text(12)
+            colabNote.maximumNumberOfLines = 0
+            add(colabNote)
+        }
+
         // Помощь: что где находится и как работает.
         section("Как устроена Нора")
         if including {
@@ -1130,6 +1201,112 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let gatewaySecretField = NSSecureTextField()
     private let gatewayPinField = NSTextField()
     private let wakeBotField = NSTextField()
+    private let server10URLField = NSTextField()
+    private let server10UserField = NSTextField()
+    private let server10PassField = NSSecureTextField()
+    private let server10InviteField = NSTextField()
+
+    @objc private func testServer10() {
+        let raw = server10URLField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        NoraServer10Client.shared.checkHealth(baseURL: raw) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let health):
+                    // Only save the tested URL as default when not logged into another server.
+                    if !NoraServer10Client.shared.isAuthenticated {
+                        NoraServer10Client.shared.baseURLString = raw
+                    }
+                    Monitor.shared.toast("Сервер доступен (\(health.status), db: \(health.db))")
+                case .failure(let error):
+                    Monitor.shared.toast(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    @objc private func loginServer10() {
+        let url = server10URLField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = server10UserField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = server10PassField.stringValue
+        guard !url.isEmpty, !user.isEmpty, !pass.isEmpty else {
+            Monitor.shared.toast("Укажите адрес сервера, логин и пароль")
+            return
+        }
+        NoraServer10Client.shared.login(baseURL: url, username: user, password: pass) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.server10PassField.stringValue = ""
+                switch result {
+                case .success(let account):
+                    Monitor.shared.toast("Вход выполнен: \(account.username) (\(account.role))")
+                    self?.show()
+                case .failure(let error):
+                    Monitor.shared.toast(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    @objc private func registerServer10() {
+        let url = server10URLField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = server10UserField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = server10PassField.stringValue
+        let invite = server10InviteField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.isEmpty, !user.isEmpty, !pass.isEmpty, !invite.isEmpty else {
+            Monitor.shared.toast("Укажите адрес сервера, логин, пароль (12+) и инвайт-код")
+            return
+        }
+        NoraServer10Client.shared.register(baseURL: url, inviteCode: invite, username: user, password: pass) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.server10PassField.stringValue = ""
+                self?.server10InviteField.stringValue = ""
+                switch result {
+                case .success(let account):
+                    Monitor.shared.toast("Аккаунт создан: \(account.username)")
+                    self?.show()
+                case .failure(let error):
+                    Monitor.shared.toast(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    @objc private func syncServer10() {
+        Monitor.shared.syncWithServer10 { [weak self] result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let report):
+                    Monitor.shared.toast("Синхронизировано: заметок ↑\(report.pushedNotes) ↓\(report.pulledNotes), памяти ↑\(report.pushedMemory) ↓\(report.pulledMemory)")
+                    self?.show()
+                case .failure(let error):
+                    Monitor.shared.toast(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    @objc private func createServer10Invite() {
+        NoraServer10Client.shared.createInvite(role: "user", maxUses: 1, expiresInHours: 24) { result in
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let invite):
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(invite.inviteCode, forType: .string)
+                    Monitor.shared.toast("Инвайт-код скопирован в буфер (24 ч)")
+                case .failure(let error):
+                    Monitor.shared.toast(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    @objc private func logoutServer10() {
+        NoraServer10Client.shared.logout { [weak self] in
+            DispatchQueue.main.async {
+                Monitor.shared.toast("Отключено от сервера")
+                self?.show()
+            }
+        }
+    }
 
     @objc private func toggleGatewayForm(_ sender: NSButton) {
         guard let form = gatewayForm else { return }

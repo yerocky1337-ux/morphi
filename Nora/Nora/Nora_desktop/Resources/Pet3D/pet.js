@@ -13,6 +13,7 @@ const MODELS = {
   'pet3d-neya': 'models/Neya.glb',
   'pet3d-ember': 'models/Ember.glb',
   'pet3d-snow': 'models/Snow.glb',
+  'pet3d-chestnut': 'models/Chestnut.glb',
   'pet3d-luna': 'models/Luna.glb',
   'pet3d-bear': 'models/PolarBear_Pet.glb',
   'pet3d-pixel': 'models/Pixel.glb',
@@ -24,6 +25,7 @@ const idleExtras = {
   'pet3d-neya': ['Gill_Flare'],
   'pet3d-ember': ['Wing_Stretch', 'Sneeze_Spark'],
   'pet3d-snow': ['Wave_Flipper'],
+  'pet3d-chestnut': ['Curl_Ball', 'Unroll'],
 };
 
 const canvas = document.getElementById('stage');

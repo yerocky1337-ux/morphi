@@ -1,0 +1,8 @@
+{
+  "build_seconds": 300,
+  "rebuild_200_ms": 500,
+  "rebuild_1000_ms": 1000,
+  "append_ms": 5,
+  "update_ms": 2,
+  "peak_rss_mib": 1600
+}

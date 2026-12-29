@@ -11,23 +11,12 @@ permissions:
 
 jobs:
   desktop:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     defaults:
       run:
         working-directory: Nora/Nora/Nora_desktop
     steps:
       - uses: actions/checkout@v4
-
-      - name: Select Xcode 26
-        run: |
-          for app in /Applications/Xcode_26.3.app /Applications/Xcode_26.2.app /Applications/Xcode_26.1.1.app /Applications/Xcode_26.0.1.app; do
-            if [ -d "$app" ]; then
-              sudo xcode-select -s "$app"
-              xcodebuild -version
-              exit 0
-            fi
-          done
-          echo "::warning::Xcode 26 not found on runner, using default toolchain"
 
       - name: Install Sparkle 2.10.0
         run: |
@@ -43,6 +32,17 @@ jobs:
         run: |
           set -o pipefail
           bash ./build.sh 2>&1 | tee "$RUNNER_TEMP/nora-build.log"
+
+      - name: Security & dependency audits (S10, T9)
+        run: |
+          bash ./Tools/check-dependencies.sh
+          bash ./Tools/audit-release-security.sh "$RUNNER_TEMP/security-audit-report.md"
+
+      - name: Run CI utility tests (T5, T11, S10)
+        run: |
+          python3 -m unittest discover -s Tests/ScreenshotDiff -p 'test_*.py'
+          python3 -m unittest discover -s Tests/PerfBudget -p 'test_*.py'
+          python3 -m unittest discover -s Tests/SecurityAudit -p 'test_*.py'
 
       - name: Run Desktop checks
         run: |

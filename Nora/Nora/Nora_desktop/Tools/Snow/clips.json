@@ -1,0 +1,18 @@
+{
+  "fps": 60,
+  "durationFrames": {
+    "Idle": 204,
+    "Blink": 21,
+    "Wink": 54,
+    "Nod": 66,
+    "Look_Around": 156,
+    "Walk": 60,
+    "Run": 44,
+    "Sit": 120,
+    "Sleep": 240,
+    "Happy_Jump": 72,
+    "Love": 108,
+    "Click_React": 48,
+    "Wave_Flipper": 138
+  }
+}

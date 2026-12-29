@@ -192,7 +192,357 @@ final class AssistantScreen: ScreenView {
     var chatViewportHeight: CGFloat { chatScroll?.contentView.bounds.height ?? 0 }
     private var chatScrollRequest = UUID()
     private var messageBubbles: [(mine: NSView, reply: NSView)] = []
-    private let chat = NSStackView.vertical(spacing: 12, alignment: .leading)
+    /// Горизонтальная панель кнопок под пузырём без Auto Layout ограничений.
+private final class ChatControlsView: NSView {
+    let spacing: CGFloat = 5
+    private(set) var items: [NSView] = []
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    func addButton(_ view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = true
+        items.append(view)
+        addSubview(view)
+    }
+
+    @discardableResult
+    func layoutAndMeasure(maxWidth: CGFloat) -> NSSize {
+        let limit = max(DesignSystem.minimumTarget, maxWidth)
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxUsedWidth: CGFloat = 0
+        for item in items where !item.isHidden {
+            let intrinsic = item.intrinsicContentSize
+            let w = max(DesignSystem.minimumTarget, ceil(intrinsic.width))
+            let h = max(DesignSystem.minimumTarget, ceil(intrinsic.height))
+            if x > 0 && x + w > limit {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            let target = NSRect(x: x, y: y, width: w, height: h)
+            if item.frame != target { item.frame = target }
+            x += w + spacing
+            maxUsedWidth = max(maxUsedWidth, x - spacing)
+            rowHeight = max(rowHeight, h)
+        }
+        return NSSize(width: ceil(maxUsedWidth), height: ceil(y + rowHeight))
+    }
+}
+
+/// Вертикальный пузырь сообщения с раскладкой по рамкам (0 Auto Layout ограничений).
+private final class ChatBubbleView: NSView {
+    var spacing: CGFloat = 3
+    var edgeInsets: NSEdgeInsets = NSEdgeInsetsZero
+    private(set) var arrangedSubviews: [NSView] = []
+    private var customSpacingAfter: [ObjectIdentifier: CGFloat] = [:]
+    private var fixedSizes: [ObjectIdentifier: NSSize] = [:]
+
+    override var isFlipped: Bool { true }
+
+    init(spacing: CGFloat = 3) {
+        self.spacing = spacing
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    func addArrangedSubview(_ view: NSView, fixedSize: NSSize? = nil) {
+        let id = ObjectIdentifier(view)
+        if !arrangedSubviews.contains(where: { $0 === view }) {
+            arrangedSubviews.append(view)
+        }
+        if let fixedSize { fixedSizes[id] = fixedSize }
+        view.translatesAutoresizingMaskIntoConstraints = true
+        if view.superview !== self { addSubview(view) }
+        needsLayout = true
+    }
+
+    func removeArrangedSubview(_ view: NSView) {
+        let id = ObjectIdentifier(view)
+        arrangedSubviews.removeAll { $0 === view }
+        customSpacingAfter.removeValue(forKey: id)
+        fixedSizes.removeValue(forKey: id)
+        view.removeFromSuperview()
+        needsLayout = true
+    }
+
+    func setCustomSpacing(_ value: CGFloat, after view: NSView) {
+        customSpacingAfter[ObjectIdentifier(view)] = value
+        needsLayout = true
+    }
+
+    @discardableResult
+    func layoutAndMeasure(maxWidth: CGFloat) -> NSSize {
+        let innerMax = max(1, maxWidth - edgeInsets.left - edgeInsets.right)
+        var y = edgeInsets.top
+        var maxChildWidth: CGFloat = 0
+        var lastVisible: NSView?
+
+        for sub in arrangedSubviews {
+            if sub.isHidden { continue }
+            if let prev = lastVisible {
+                y += customSpacingAfter[ObjectIdentifier(prev)] ?? spacing
+            }
+            let id = ObjectIdentifier(sub)
+            let size: NSSize
+            if let fixed = fixedSizes[id] {
+                size = fixed
+            } else if let controls = sub as? ChatControlsView {
+                size = controls.layoutAndMeasure(maxWidth: innerMax)
+            } else if let nested = sub as? ChatBubbleView {
+                size = nested.layoutAndMeasure(maxWidth: innerMax)
+            } else if let field = sub as? NSTextField {
+                if field.lineBreakMode == .byWordWrapping, let cell = field.cell {
+                    if abs(field.preferredMaxLayoutWidth - innerMax) > 0.5 {
+                        field.preferredMaxLayoutWidth = innerMax
+                    }
+                    let measured = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: innerMax, height: .greatestFiniteMagnitude))
+                    let singleLine = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+                    let textWidth = measured.height > singleLine.height + 1 ? innerMax : min(innerMax, max(1, ceil(measured.width) + 2))
+                    size = NSSize(width: textWidth,
+                                  height: max(1, ceil(measured.height)))
+                } else {
+                    let intrinsic = field.intrinsicContentSize
+                    size = NSSize(width: min(innerMax, max(1, ceil(intrinsic.width))),
+                                  height: max(1, ceil(intrinsic.height)))
+                }
+            } else {
+                let fit = sub.fittingSize
+                size = NSSize(width: min(innerMax, max(1, ceil(fit.width))),
+                              height: max(1, ceil(fit.height)))
+            }
+            let target = NSRect(x: edgeInsets.left, y: y, width: size.width, height: size.height)
+            if sub.frame != target { sub.frame = target }
+            maxChildWidth = max(maxChildWidth, size.width)
+            y += size.height
+            lastVisible = sub
+        }
+
+        let totalWidth = min(maxWidth, ceil(maxChildWidth + edgeInsets.left + edgeInsets.right))
+        let totalHeight = ceil(y + edgeInsets.bottom)
+        needsLayout = false
+        return NSSize(width: totalWidth, height: totalHeight)
+    }
+}
+
+/// Строка ленты чата (значок Норы + пузырь), без Auto Layout ограничений.
+private final class ChatRowView: NSView {
+    let mine: Bool
+    let alignTop: Bool
+    let spacing: CGFloat
+    let badge: NSView?
+    let badgeSize: CGFloat
+    let bubble: ChatBubbleView
+    let readableMaxBubbleWidth: CGFloat
+    let maxBubbleMultiplier: CGFloat
+    let maxBubbleConstant: CGFloat
+
+    override var isFlipped: Bool { true }
+
+    init(mine: Bool, alignTop: Bool, spacing: CGFloat, badge: NSView?, badgeSize: CGFloat = 26,
+         bubble: ChatBubbleView, readableMaxBubbleWidth: CGFloat,
+         maxBubbleMultiplier: CGFloat, maxBubbleConstant: CGFloat) {
+        self.mine = mine
+        self.alignTop = alignTop
+        self.spacing = spacing
+        self.badge = badge
+        self.badgeSize = badge != nil ? badgeSize : 0
+        self.bubble = bubble
+        self.readableMaxBubbleWidth = readableMaxBubbleWidth
+        self.maxBubbleMultiplier = maxBubbleMultiplier
+        self.maxBubbleConstant = maxBubbleConstant
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = true
+        if let badge {
+            NSLayoutConstraint.deactivate(badge.constraints)
+            badge.translatesAutoresizingMaskIntoConstraints = true
+            badge.frame = NSRect(x: 0, y: 0, width: self.badgeSize, height: self.badgeSize)
+            for icon in badge.subviews {
+                icon.translatesAutoresizingMaskIntoConstraints = true
+                icon.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+                let s = icon.intrinsicContentSize
+                let iw = s.width > 0 ? s.width : self.badgeSize * 0.6
+                let ih = s.height > 0 ? s.height : self.badgeSize * 0.6
+                icon.frame = NSRect(x: (self.badgeSize - iw) / 2, y: (self.badgeSize - ih) / 2, width: iw, height: ih)
+            }
+            addSubview(badge)
+        }
+        addSubview(bubble)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    func layout(width: CGFloat) -> CGFloat {
+        let reserved = mine ? 0 : (badgeSize + spacing)
+        let maxBubble = max(1, min(readableMaxBubbleWidth,
+                                   min(floor(width * maxBubbleMultiplier),
+                                       min(width + maxBubbleConstant, width - reserved))))
+        let bubbleSize = bubble.layoutAndMeasure(maxWidth: maxBubble)
+        let rowHeight = max(bubbleSize.height, badgeSize)
+        let bubbleX = mine ? max(0, width - bubbleSize.width) : reserved
+        let bubbleY = alignTop ? 0 : (rowHeight - bubbleSize.height)
+        let bubbleFrame = NSRect(x: bubbleX, y: bubbleY, width: bubbleSize.width, height: bubbleSize.height)
+        if bubble.frame != bubbleFrame { bubble.frame = bubbleFrame }
+        if let badge {
+            let badgeY = alignTop ? 0 : (rowHeight - badgeSize)
+            let badgeFrame = NSRect(x: 0, y: badgeY, width: badgeSize, height: badgeSize)
+            if badge.frame != badgeFrame { badge.frame = badgeFrame }
+        }
+        needsLayout = false
+        return rowHeight
+    }
+}
+
+/// Вертикальная лента сообщений без сцепки всех строк в одну систему Auto Layout.
+/// Каждая строка раскладывается по рамкам (0 ограничений в NSISEngine), поэтому
+/// длинная история на 500–1000+ реплик работает линейно O(N).
+private final class ChatListView: NSView {
+    var spacing: CGFloat = 12 {
+        didSet {
+            guard spacing != oldValue else { return }
+            needsLayout = true
+        }
+    }
+
+    private(set) var arrangedSubviews: [NSView] = []
+    private var customSpacingAfter: [ObjectIdentifier: CGFloat] = [:]
+    private var fullWidthIDs: Set<ObjectIdentifier> = []
+    private var cachedMetrics: [ObjectIdentifier: (width: CGFloat, height: CGFloat)] = [:]
+    private var lastWidth: CGFloat = -1
+    private var totalHeight: CGFloat = 0
+    private lazy var heightConstraint: NSLayoutConstraint = {
+        let c = heightAnchor.constraint(equalToConstant: 0)
+        c.priority = .defaultHigh
+        return c
+    }()
+
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: totalHeight)
+    }
+
+    init(spacing: CGFloat = 12) {
+        self.spacing = spacing
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        heightConstraint.isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) не используется") }
+
+    func addArrangedSubview(_ view: NSView, fullWidth: Bool = true) {
+        insertArrangedSubview(view, at: arrangedSubviews.count, fullWidth: fullWidth)
+    }
+
+    func insertArrangedSubview(_ view: NSView, at index: Int, fullWidth: Bool = true) {
+        let id = ObjectIdentifier(view)
+        if let existing = arrangedSubviews.firstIndex(where: { $0 === view }) {
+            arrangedSubviews.remove(at: existing)
+        }
+        let clamped = max(0, min(index, arrangedSubviews.count))
+        arrangedSubviews.insert(view, at: clamped)
+        if fullWidth { fullWidthIDs.insert(id) } else { fullWidthIDs.remove(id) }
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.autoresizingMask = fullWidth ? [.width] : []
+        if view.superview !== self { addSubview(view) }
+        cachedMetrics.removeValue(forKey: id)
+        needsLayout = true
+    }
+
+    func setCustomSpacing(_ spacing: CGFloat, after view: NSView) {
+        customSpacingAfter[ObjectIdentifier(view)] = spacing
+        needsLayout = true
+    }
+
+    func removeAllArrangedSubviews() {
+        let old = arrangedSubviews
+        arrangedSubviews.removeAll(keepingCapacity: true)
+        customSpacingAfter.removeAll(keepingCapacity: true)
+        fullWidthIDs.removeAll(keepingCapacity: true)
+        cachedMetrics.removeAll(keepingCapacity: true)
+        for view in old {
+            view.removeFromSuperview()
+        }
+        totalHeight = 0
+        lastWidth = -1
+        if heightConstraint.constant != 0 {
+            heightConstraint.constant = 0
+            invalidateIntrinsicContentSize()
+        }
+        needsLayout = true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = abs(newSize.width - bounds.width) > 0.5
+        super.setFrameSize(newSize)
+        if widthChanged { needsLayout = true }
+    }
+
+    override func layout() {
+        super.layout()
+        let width = bounds.width
+        guard width > 1 else { return }
+        let widthChanged = abs(width - lastWidth) > 0.5
+        lastWidth = width
+
+        var y: CGFloat = 0
+        var lastVisible: NSView?
+        for view in arrangedSubviews {
+            if view.isHidden { continue }
+            if let prev = lastVisible {
+                y += customSpacingAfter[ObjectIdentifier(prev)] ?? spacing
+            }
+            let id = ObjectIdentifier(view)
+            let isFull = fullWidthIDs.contains(id)
+            let targetWidth: CGFloat
+            let height: CGFloat
+            if let row = view as? ChatRowView {
+                targetWidth = width
+                if !widthChanged, let cached = cachedMetrics[id], abs(cached.width - width) <= 0.5,
+                   !row.needsLayout, !row.bubble.needsLayout {
+                    height = cached.height
+                } else {
+                    height = row.layout(width: width)
+                    cachedMetrics[id] = (width, height)
+                }
+            } else {
+                targetWidth = isFull ? width : min(width, max(1, ceil(view.fittingSize.width)))
+                if !widthChanged, let cached = cachedMetrics[id], abs(cached.width - targetWidth) <= 0.5, !view.needsLayout {
+                    height = cached.height
+                } else {
+                    let initialHeight = max(cachedMetrics[id]?.height ?? 1, 1)
+                    view.frame = NSRect(x: 0, y: y, width: targetWidth, height: initialHeight)
+                    view.layoutSubtreeIfNeeded()
+                    height = max(1, ceil(view.fittingSize.height))
+                    cachedMetrics[id] = (targetWidth, height)
+                }
+            }
+            if abs(view.frame.origin.x) > 0.5 || abs(view.frame.origin.y - y) > 0.5
+                || abs(view.frame.size.width - targetWidth) > 0.5 || abs(view.frame.size.height - height) > 0.5 {
+                view.frame = NSRect(x: 0, y: y, width: targetWidth, height: height)
+            }
+            y += height
+            lastVisible = view
+        }
+
+        if abs(totalHeight - y) > 0.5 {
+            totalHeight = y
+            heightConstraint.constant = y
+            invalidateIntrinsicContentSize()
+        }
+    }
+}
+
+private let chat = ChatListView(spacing: 12)
     private let stateBanner = AssistantStateBannerView()
     private let memorySummaryCard = MemorySummaryCardView()
     private var activeMemoryProposal: MemorySummaryProposal?
@@ -202,15 +552,16 @@ final class AssistantScreen: ScreenView {
     private var archivedHistoryRevision: Int?
     private struct PendingReplyView {
         var stamp: ChatStreamStamp
+        let bubble: ChatBubbleView
+        let row: ChatRowView
         let label: FlowLabel
-        let width: NSLayoutConstraint
     }
     private var pendingReplyView: PendingReplyView?
     private struct ReplyBubble {
         let exchangeID: UUID
-        let bubble: NSStackView
+        let bubble: ChatBubbleView
+        let row: ChatRowView
         let label: FlowLabel
-        let width: NSLayoutConstraint
         var steps: [String]
         var stepLabels: [NSView]
     }
@@ -705,22 +1056,20 @@ final class AssistantScreen: ScreenView {
         revealBubble(i, mine: mine)
     }
 
-    private func messageControls(_ row: Monitor.VoiceExchange, mine: Bool, label: FlowLabel) -> NSStackView {
-        let bar = NSStackView.horizontal(spacing: 5)
+    private func messageControls(_ row: Monitor.VoiceExchange, mine: Bool, label: FlowLabel) -> NSView {
+        let bar = ChatControlsView()
         let id = row.id
         let state = row.branch ?? ChatBranch()
         func button(_ title: String, _ tip: String, _ run: @escaping () -> Void) -> ChatActionButton {
             let b = ChatActionButton(title: title, target: nil, action: nil)
             b.controlSize = .small
-            b.heightAnchor.constraint(greaterThanOrEqualToConstant: DesignSystem.minimumTarget).isActive = true
-            b.widthAnchor.constraint(greaterThanOrEqualToConstant: DesignSystem.minimumTarget).isActive = true
             b.bezelStyle = .roundRect
             b.toolTip = tip
             b.setAccessibilityLabel(tip)
             b.run = run
             b.target = b
             b.action = #selector(ChatActionButton.performAction)
-            bar.addArrangedSubview(b)
+            bar.addButton(b)
             return b
         }
         if mine {
@@ -731,7 +1080,7 @@ final class AssistantScreen: ScreenView {
             }
             let original = row.said
             let cancel = button("Отмена", "Отменить правку") {}
-            cancel.run = { [weak label, weak edit, weak save, weak cancel] in
+            cancel.run = { [weak label, weak edit, weak save, weak cancel, weak bar] in
                 label?.abortEditing()
                 label?.stringValue = original
                 label?.isEditable = false
@@ -740,16 +1089,20 @@ final class AssistantScreen: ScreenView {
                 edit?.isHidden = false
                 save?.isHidden = true
                 cancel?.isHidden = true
+                bar?.superview?.needsLayout = true
+                bar?.superview?.superview?.needsLayout = true
                 if let edit { edit.window?.makeFirstResponder(edit) }
             }
             save.isHidden = true
             cancel.isHidden = true
-            edit.run = { [weak edit, weak save, weak cancel, weak label] in
+            edit.run = { [weak edit, weak save, weak cancel, weak label, weak bar] in
                 edit?.isHidden = true
                 save?.isHidden = false
                 cancel?.isHidden = false
                 label?.isEditable = true
                 label?.setAccessibilityLabel("Текст сообщения")
+                bar?.superview?.needsLayout = true
+                bar?.superview?.superview?.needsLayout = true
                 label?.selectText(nil)
             }
         } else {
@@ -764,18 +1117,23 @@ final class AssistantScreen: ScreenView {
             }
         }
         if !mine && !state.others.isEmpty {
-            let stack = NSStackView.vertical(spacing: 3, alignment: .leading)
+            let stack = ChatBubbleView(spacing: 3)
             stack.addArrangedSubview(bar)
-            let nav = NSStackView.horizontal(spacing: 5)
+            let nav = ChatControlsView()
             let current = state.selected, total = state.others.count + 1
             for delta in [-1, 1] {
-                let b = button(delta < 0 ? "‹" : "›", delta < 0 ? "Предыдущая ветка" : "Следующая ветка") { [weak self] in
-                    self?.changeMessage(id, .select(current + delta))
-                }
-                b.removeFromSuperview()
+                let b = ChatActionButton(title: delta < 0 ? "‹" : "›", target: nil, action: nil)
+                b.controlSize = .small
+                b.bezelStyle = .roundRect
+                let tip = delta < 0 ? "Предыдущая ветка" : "Следующая ветка"
+                b.toolTip = tip
+                b.setAccessibilityLabel(tip)
+                b.run = { [weak self] in self?.changeMessage(id, .select(current + delta)) }
+                b.target = b
+                b.action = #selector(ChatActionButton.performAction)
                 b.isEnabled = (0..<total).contains(current + delta)
-                nav.addArrangedSubview(b)
-                if delta < 0 { nav.addArrangedSubview(NSTextField(labelWithString: "\(current + 1)/\(total)")) }
+                nav.addButton(b)
+                if delta < 0 { nav.addButton(NSTextField(labelWithString: "\(current + 1)/\(total)")) }
             }
             stack.addArrangedSubview(nav)
             return stack
@@ -800,7 +1158,7 @@ final class AssistantScreen: ScreenView {
         let hits = assistant.searchHistory(for: query)
         guard hits.count == 1, hits[0].title.contains("у моста"),
               case .chat(let id, let exchange, let mine) = hits[0].target, id == entry.id, exchange == 9, !mine,
-              let bubble = assistant.revealHistoryResult(id: id, exchange: exchange, mine: mine) as? NSStackView,
+              let bubble = assistant.revealHistoryResult(id: id, exchange: exchange, mine: mine) as? ChatBubbleView,
               let clip = assistant.chatScroll?.contentView,
               bubble.arrangedSubviews.contains(where: { ($0 as? NSTextField)?.stringValue == text }) else { return false }
         let visible = clip.bounds.intersects(clip.convert(bubble.bounds, from: bubble))
@@ -1785,8 +2143,9 @@ final class AssistantScreen: ScreenView {
         let follow = isNearChatBottom()
         let attributes = pending.label.attributedStringValue.attributes(at: 0, effectiveRange: nil)
         pending.label.attributedStringValue = NSAttributedString(string: exchange.reply, attributes: attributes)
-        pending.width.constant = bubbleTextWidth(exchange.reply)
-        pending.label.invalidateIntrinsicContentSize()
+        pending.bubble.needsLayout = true
+        pending.row.needsLayout = true
+        chat.needsLayout = true
         pending.stamp = stamp
         pendingReplyView = pending
         renderedHistoryRevision = stamp.revision
@@ -1887,7 +2246,7 @@ final class AssistantScreen: ScreenView {
         messageBubbles.removeAll(keepingCapacity: true)
         resultIDs.removeAll(keepingCapacity: true)
         chatTimers.removeAll(keepingCapacity: true)
-        chat.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        chat.removeAllArrangedSubviews()
         guard !history.isEmpty else {
             let empty: NSView
             if modern {
@@ -1914,7 +2273,6 @@ final class AssistantScreen: ScreenView {
                 empty = content
             }
             chat.addArrangedSubview(empty)
-            empty.widthAnchor.constraint(equalTo: chat.widthAnchor).isActive = true
             return
         }
         if pistachio, let initial = history.first { addChatDate(initial.date) }
@@ -1933,10 +2291,11 @@ final class AssistantScreen: ScreenView {
         mine.bubble.addArrangedSubview(messageControls(exchange, mine: true, label: mine.label))
         view.bubble.addArrangedSubview(messageControls(exchange, mine: false, label: view.label))
         messageBubbles.append((mine.bubble, view.bubble))
-        lastReplyBubble = ReplyBubble(exchangeID: exchange.id, bubble: view.bubble, label: view.label,
-                                      width: view.width, steps: exchange.steps, stepLabels: view.stepLabels)
+        lastReplyBubble = ReplyBubble(exchangeID: exchange.id, bubble: view.bubble, row: view.row,
+                                      label: view.label, steps: exchange.steps, stepLabels: view.stepLabels)
         pendingReplyView = exchange.pending && exchange.id == monitor.voiceHistory.last?.id
-            ? PendingReplyView(stamp: chatStamp(exchange, monitor: monitor), label: view.label, width: view.width)
+            ? PendingReplyView(stamp: chatStamp(exchange, monitor: monitor), bubble: view.bubble,
+                               row: view.row, label: view.label)
             : nil
     }
 
@@ -1951,21 +2310,25 @@ final class AssistantScreen: ScreenView {
             guard shown.label.attributedStringValue.length > 0 else { return false }
             let attributes = shown.label.attributedStringValue.attributes(at: 0, effectiveRange: nil)
             shown.label.attributedStringValue = NSAttributedString(string: reply, attributes: attributes)
-            shown.width.constant = bubbleTextWidth(reply)
-            shown.label.invalidateIntrinsicContentSize()
+            shown.bubble.needsLayout = true
+            shown.row.needsLayout = true
+            chat.needsLayout = true
         }
         if shown.steps != exchange.steps {
-            shown.stepLabels.forEach { $0.removeFromSuperview() }
+            shown.stepLabels.forEach { shown.bubble.removeArrangedSubview($0) }
             shown.steps = exchange.steps
             shown.stepLabels = exchange.steps.suffix(8).map { step in
                 let line = makeStepLabel(step)
                 shown.bubble.addArrangedSubview(line)
                 return line
             }
+            shown.row.needsLayout = true
+            chat.needsLayout = true
         }
         lastReplyBubble = shown
         pendingReplyView = exchange.pending
-            ? PendingReplyView(stamp: chatStamp(exchange, monitor: monitor), label: shown.label, width: shown.width)
+            ? PendingReplyView(stamp: chatStamp(exchange, monitor: monitor), bubble: shown.bubble,
+                               row: shown.row, label: shown.label)
             : nil
         return true
     }
@@ -1994,8 +2357,8 @@ final class AssistantScreen: ScreenView {
     @discardableResult
     private func addBubble(_ text: String, mine: Bool, time: String?, steps: [String] = [],
                            files: [URL] = [], error: String? = nil, retry: UUID? = nil)
-        -> (label: FlowLabel, width: NSLayoutConstraint, bubble: NSStackView, stepLabels: [NSView]) {
-        let bubble = NSStackView.vertical(spacing: 3, alignment: .leading)
+        -> (label: FlowLabel, bubble: ChatBubbleView, row: ChatRowView, stepLabels: [NSView]) {
+        let bubble = ChatBubbleView(spacing: 3)
         bubble.wantsLayer = true
         bubble.layer?.cornerRadius = 18
         let custom = ChatColors.storedHex(mine: mine) != nil
@@ -2013,29 +2376,20 @@ final class AssistantScreen: ScreenView {
         let label = makeFlowLabel(text, font: pistachio ? Pistachio.font(16) : Theme.text(14), color: ink)
         // Реплики можно выделить и скопировать (⌘C или правый щелчок → «Копировать»).
         label.isSelectable = true
-        // Предпочтительная ширина остаётся прежней при сжатии колонки. При её
-        // расширении Auto Layout снова отдаст тексту место без пересборки ленты.
-        let textWidth = label.widthAnchor.constraint(equalToConstant: bubbleTextWidth(text))
-        textWidth.priority = .defaultHigh
-        textWidth.isActive = true
         if mine || !text.isEmpty {
             bubble.addArrangedSubview(label)
-            label.widthAnchor.constraint(lessThanOrEqualTo: bubble.widthAnchor, constant: -2 * inset).isActive = true
         }
         // Прикреплённые файлы: картинка — миниатюрой, остальное — значком и именем.
         for url in files.prefix(6) {
             let file = ChatAttachment(url: url)
             if file.kind == .image, let picture = NSImage(contentsOf: url) {
                 let thumb = NSImageView(image: picture)
-                thumb.translatesAutoresizingMaskIntoConstraints = false
                 thumb.imageScaling = .scaleProportionallyUpOrDown
                 thumb.wantsLayer = true
                 thumb.layer?.cornerRadius = 10
                 thumb.layer?.masksToBounds = true
                 let ratio = picture.size.width > 0 ? picture.size.height / picture.size.width : 1
-                NSLayoutConstraint.activate([thumb.widthAnchor.constraint(equalToConstant: 220),
-                                             thumb.heightAnchor.constraint(equalToConstant: min(260, 220 * ratio))])
-                bubble.addArrangedSubview(thumb)
+                bubble.addArrangedSubview(thumb, fixedSize: NSSize(width: 220, height: min(260, 220 * ratio)))
             } else {
                 let line = NSStackView.horizontal(spacing: 6)
                 line.addArrangedSubview(makeSymbol(file.symbol, size: 12, color: ink))
@@ -2056,11 +2410,7 @@ final class AssistantScreen: ScreenView {
         if let error {
             let font = Theme.text(12)
             let note = makeFlowLabel(error, font: font, color: fill.alphaComponent >= 0.99 ? ink : Theme.bad)
-            let width = note.widthAnchor.constraint(equalToConstant: bubbleTextWidth(error, font: font))
-            width.priority = .defaultHigh
-            width.isActive = true
             bubble.addArrangedSubview(note)
-            note.widthAnchor.constraint(lessThanOrEqualTo: bubble.widthAnchor, constant: -2 * inset).isActive = true
         }
         if let retry {
             let button = makePillButton("Повторить", symbol: "arrow.clockwise", height: 24,
@@ -2072,28 +2422,29 @@ final class AssistantScreen: ScreenView {
             let color = fill.alphaComponent >= 0.99 ? ink : ink.withAlphaComponent(0.7)
             bubble.addArrangedSubview(makeLabel(time, font: Theme.text(10.5), color: color))
         }
-        let row = NSStackView.horizontal(spacing: 8)
-        row.alignment = modern ? .top : .bottom
+        let badge: NSView?
+        let badgeSize: CGFloat
+        let rowSpacing: CGFloat
         if mine {
-            row.addArrangedSubview(NSView())
-            row.addArrangedSubview(bubble)
+            badge = nil
+            badgeSize = 0
+            rowSpacing = 8
+        } else if pistachio && UserDefaults.standard.object(forKey: "nora_chat_badge") == nil {
+            badge = PistachioBadge(frame: .zero)
+            badgeSize = 32
+            rowSpacing = 12
         } else {
-            if pistachio && UserDefaults.standard.object(forKey: "nora_chat_badge") == nil {
-                row.spacing = 12
-                row.addArrangedSubview(PistachioBadge(frame: .zero))
-            } else { row.addArrangedSubview(ChatColors.noraBadge(size: 26)) }
-            row.addArrangedSubview(bubble)
-            row.addArrangedSubview(NSView())
+            badge = ChatColors.noraBadge(size: 26)
+            badgeSize = 26
+            rowSpacing = 8
         }
+        let row = ChatRowView(mine: mine, alignTop: modern, spacing: rowSpacing, badge: badge, badgeSize: badgeSize,
+                              bubble: bubble, readableMaxBubbleWidth: Self.readableTextWidth + 2 * inset,
+                              maxBubbleMultiplier: mine ? 0.84 : 0.92,
+                              maxBubbleConstant: mine ? -8 : -42)
         chat.addArrangedSubview(row)
         if pistachio && !mine { chat.setCustomSpacing(29, after: row) }
-        NSLayoutConstraint.activate([
-            row.widthAnchor.constraint(equalTo: chat.widthAnchor),
-            bubble.widthAnchor.constraint(lessThanOrEqualToConstant: Self.readableTextWidth + 2 * inset),
-            bubble.widthAnchor.constraint(lessThanOrEqualTo: row.widthAnchor, multiplier: mine ? 0.84 : 0.92),
-            bubble.widthAnchor.constraint(lessThanOrEqualTo: row.widthAnchor, constant: mine ? -8 : -42),
-        ])
-        return (label, textWidth, bubble, stepLabels)
+        return (label, bubble, row, stepLabels)
     }
 
     // MARK: Действия
@@ -2603,8 +2954,7 @@ final class AssistantScreen: ScreenView {
         stateBanner.apply(resolvedState)
         guard !stateBanner.isHidden else { return }
         if stateBanner.superview !== chat {
-            chat.insertArrangedSubview(stateBanner, at: 0)
-            stateBanner.widthAnchor.constraint(lessThanOrEqualTo: chat.widthAnchor).isActive = true
+            chat.insertArrangedSubview(stateBanner, at: 0, fullWidth: false)
         }
     }
 
@@ -2624,8 +2974,7 @@ final class AssistantScreen: ScreenView {
         memorySummaryCard.configure(with: proposal)
         memorySummaryCard.isHidden = false
         if memorySummaryCard.superview !== chat {
-            chat.addArrangedSubview(memorySummaryCard)
-            memorySummaryCard.widthAnchor.constraint(lessThanOrEqualTo: chat.widthAnchor).isActive = true
+            chat.addArrangedSubview(memorySummaryCard, fullWidth: false)
         }
     }
 
@@ -2696,7 +3045,7 @@ extension AssistantScreen {
         if chat.arrangedSubviews.count != (pistachio ? 3 : 2) { issues.append("Подсказки остались после первого сообщения") }
         sample.reply = text
         renderBubbles([sample], monitor: .shared)
-        guard let pair = messageBubbles.first, let mine = pair.mine as? NSStackView,
+        guard let pair = messageBubbles.first, let mine = pair.mine as? ChatBubbleView,
               let question = mine.arrangedSubviews.compactMap({ $0 as? FlowLabel }).first,
               let answer = lastReplyBubble?.label else { return ["Нет длинных реплик для проверки"] }
 
@@ -3078,17 +3427,14 @@ private extension AssistantScreen {
         let line = Pistachio.label(date + ", " + chatClock.string(from: value), 12, .regular, Pistachio.muted, alignment: .center)
         line.translatesAutoresizingMaskIntoConstraints = false
         chat.addArrangedSubview(line)
-        line.widthAnchor.constraint(equalTo: chat.widthAnchor).isActive = true
-        line.heightAnchor.constraint(equalToConstant: 22).isActive = true
         chat.setCustomSpacing(24, after: line)
     }
 
-    func addResults(_ exchange: Monitor.VoiceExchange, to bubble: NSStackView) {
+    private func addResults(_ exchange: Monitor.VoiceExchange, to bubble: ChatBubbleView) {
         if let id = exchange.timerID {
             let time = PistachioChatTimer(id: id)
             chatTimers.append(time)
             bubble.addArrangedSubview(time)
-            time.widthAnchor.constraint(lessThanOrEqualTo: bubble.widthAnchor).isActive = true
         }
         guard !exchange.fileResults.isEmpty else { return }
         resultIDs.append(exchange.id)
@@ -3107,7 +3453,7 @@ private extension AssistantScreen {
         bubble.addArrangedSubview(card)
         let preferred = card.widthAnchor.constraint(equalToConstant: 540)
         preferred.priority = .defaultHigh
-        NSLayoutConstraint.activate([preferred, card.widthAnchor.constraint(lessThanOrEqualTo: bubble.widthAnchor)])
+        preferred.isActive = true
     }
 }
 

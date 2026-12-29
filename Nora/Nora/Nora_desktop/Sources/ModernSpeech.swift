@@ -303,9 +303,10 @@ func transcribeAudioFile(_ url: URL) async throws -> String {
 
 // MARK: - Старый движок по файлу
 
-/// Служебно: распознать файл старым `SFSpeechRecognizer`.
+/// Служебно (T10 — изолированный fallback для старых macOS 12–14): распознать файл старым `SFSpeechRecognizer`.
 /// `onDevice` — считать на устройстве (нужна включённая диктовка)
-/// или через сервер Apple. Нужно понять, живой ли он на этой системе.
+/// или через сервер Apple (при условии согласия `VoicePrivacyPolicy`).
+@available(macOS, introduced: 12.0, deprecated: 26.0, message: "Legacy SFSpeechRecognizer fallback; prefer SpeechAnalyzer on macOS 26+ or local Whisper.")
 func legacyTranscribeFile(_ url: URL, onDevice: Bool, timeout: TimeInterval = 25) async -> String {
     await Task { @MainActor in
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "ru-RU")) else {

@@ -315,28 +315,35 @@ enum LayoutCheck {
             || isDecorative(view) || view is SwiftUILayoutBoundary { return 0 }
 
         var found = 0
-        let subs = view.subviews.filter {
-            !$0.isHidden && $0.frame.width > 0 && $0.frame.height > 0 && !isDecorative($0)
+        var items: [(view: NSView, frame: NSRect)] = []
+        items.reserveCapacity(view.subviews.count)
+        for sub in view.subviews {
+            let f = sub.frame
+            if !sub.isHidden && f.width > 0 && f.height > 0 && !isDecorative(sub) {
+                items.append((sub, f))
+            }
         }
-        for i in 0..<subs.count {
-            for j in (i + 1)..<subs.count {
-                let a = subs[i].frame
-                let b = subs[j].frame
+        if items.count > 1 {
+            items.sort { $0.frame.minY < $1.frame.minY }
+        }
+        for i in 0..<items.count {
+            let a = items[i].frame
+            let aMaxY = a.maxY - 1
+            for j in (i + 1)..<items.count {
+                let b = items[j].frame
+                if b.minY >= aMaxY { break }
                 let inter = a.intersection(b)
                 if inter.width > 1 && inter.height > 1 {
-                    let ka = String(describing: type(of: subs[i]))
-                    let kb = String(describing: type(of: subs[j]))
+                    let ka = String(describing: type(of: items[i].view))
+                    let kb = String(describing: type(of: items[j].view))
                     print("   [наложение] \(ka) \(rect(a)) × \(kb) \(rect(b)) "
                           + "перекрытие \(Int(inter.width))×\(Int(inter.height))")
-
-
-
                     found += 1
                 }
             }
         }
-        for sub in subs {
-            found += overlaps(in: sub)
+        for item in items {
+            found += overlaps(in: item.view)
         }
         return found
     }

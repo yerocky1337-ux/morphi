@@ -520,6 +520,7 @@ enum Pet3D {
     static let neyaKey = "pet3d-neya"
     static let emberKey = "pet3d-ember"
     static let snowKey = "pet3d-snow"
+    static let chestnutKey = "pet3d-chestnut"
     static let teddyKey = "pet3d-teddy"
 
     static func is3D(_ key: String) -> Bool { key.hasPrefix(keyPrefix) }
@@ -537,6 +538,7 @@ enum Pet3D {
             (neyaKey, "Нея", "Neya.png"),
             (emberKey, "Уголёк", "Ember.png"),
             (snowKey, "Снежок", "Snow.png"),
+            (chestnutKey, "Каштан", "Chestnut.png"),
         ]
         return items.compactMap { key, title, file in
             let path = folder.appendingPathComponent("models/" + file).path

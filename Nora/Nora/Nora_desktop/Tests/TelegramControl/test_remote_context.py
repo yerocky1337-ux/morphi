@@ -7,7 +7,7 @@ import unittest
 class RemoteCommandContextTests(unittest.TestCase):
     def test_actual_worker_closure(self):
         root = pathlib.Path(__file__).resolve().parents[2]
-        source = (root / "Sources/Monitor.swift").read_text()
+        source = (root / "Sources/Monitor+Chat.swift").read_text()
         start = source.index("        worker.localCommand = { [weak self] phrase in")
         end = source.index("        worker.memory =", start)
         closure = source[start:end]
@@ -83,7 +83,7 @@ print("RemoteCommandContext checks passed")
 
     def test_actual_cancel_remote_method(self):
         root = pathlib.Path(__file__).resolve().parents[2]
-        source = (root / "Sources/Monitor.swift").read_text()
+        source = (root / "Sources/Monitor+Chat.swift").read_text()
         start = source.index("    func cancelTelegramAgent() {")
         end = source.index("    func cancelAgent()", start)
         method = source[start:end]

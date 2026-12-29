@@ -2,7 +2,7 @@
 
 [Открыть интерактивную карту](ROADMAP.html)
 
-**База.** Выпуски до 0.8.13. Выполненные пункты отмечены в разделе «Сделано».
+**База.** Выпуски до 0.9.7. Выполненные пункты отмечены в разделе «Сделано».
 **Источники:** [аудит этапа A](AUDIT_A.md), [0.6.2](AUDIT_0.6.2.md), [0.6.6](AUDIT_0.6.6.md), [известные проблемы](KNOWN_ISSUES.md), [технический долг](TECH_DEBT.md), [карта проекта](../PROJECT-MAP.md) и код `Sources/`. Статусы в старых документах относятся к своим версиям; актуальные — здесь.
 
 **Принципы отбора**
@@ -98,6 +98,81 @@
 - [x] F27. Конвертер с курсами валют: дата обновления, ручное обновление и предупреждение об устаревшем курсе (`ConverterScreen`, `ConverterEngine`).
 - [x] F31. Виджеты: галерея с поиском, выбор размера, режим правки, перетаскивание плиток, ручка размера и меню рабочих столов (`Screens.swift`, `WorkspaceLayout`).
 
+### 29 декабря 2026 — реализация всех незакрытых модулей ROADMAP (без публикации релиза)
+
+**Волна 1 (Скоро · 1–3 месяца):**
+- [x] F5: `MeetingMode.swift`, `MeetingModePanel.swift`, `Tests/MeetingMode` — локальная запись/метаданные, хук Whisper, локальный конспект и задачи, явный флаг `allowCloudSummary = false`, экспорт в заметки (`0600`). *(Живой микрофон и GUI не проверялись.)*
+- [x] F6: `ProactiveCards.swift`, `Tests/ProactiveCards` — проактивные карточки (утро/вечер/дедлайны/погода), тихие часы, cooldown, дневной лимит, snooze/dismiss (`0600`).
+- [x] F22: `AppleCalendarSync.swift`, `Tests/AppleCalendarSync` — выбор нескольких календарей, детерминированный маппинг без дублей, двусторонний diff и конфликты. *(Живой EventKit не проверялся.)*
+- [x] F25: `WeatherAlerts.swift`, `Tests/WeatherAlerts` — анализ почасового прогноза, дедупликация предупреждений, снимок виджета `weather.json`.
+- [x] F26: `NewsTopicsCache.swift`, `Tests/NewsTopicsCache` — классификация тем RU/EN, офлайн-кэш с TTL и лимитом, подготовка текста для TTS.
+- [x] F28: `NoraAppIntents.swift`, `Tests/NoraAppIntents` — 5 действий Shortcuts/App Intents (`@available(macOS 13.0, *)`) + URL-маршрутизатор `nora://intent/` с проверкой `AppLock`. *(Живой Siri не проверялся.)*
+- [x] F29: `GatewayWizard.swift`, `Tests/GatewayWizard` — валидация HTTPS/токена/MAC и защита от запуска одного Telegram-бота в двух режимах (риск R8).
+- [x] F30: `SmartHomeBridge.swift`, `Tests/SmartHomeBridge` — голосовой разбор RU/EN и генерация MQTT / Home Assistant команд.
+- [x] F32: `MenuBarStatus.swift`, `Tests/MenuBarStatus`, интеграция в `NoraExtras.swift` — отсчёт таймера, статус микрофона и модели в строке меню.
+- [x] F33: `UnifiedNotificationCenter.swift`, `Tests/UnifiedNotificationCenter` — дедупликация по `canonicalKey`, тихий режим (будильники проходят), действия «Отложить» и «Готово».
+
+**Волна 2 (Безопасность и приватность):**
+- [x] S2: `EncryptedLocalStore.swift`, `Tests/EncryptedLocalStore` — AES-256-GCM (`NORAENC1`), Keychain/in-memory провайдер, двусторонняя миграция с откатом (`0600`).
+- [x] S3: `PluginPermissions.swift`, `Tests/PluginPermissions` — права плагинов (файлы/сеть/буфер/уведомления), мгновенный отзыв, журнал отказов.
+- [x] S4: `PromptInjectionGuard.swift`, `Tests/PromptInjectionGuard` — data-only обёртки, эвристика инъекций, безусловный запрет действий из недоверенных источников.
+- [x] S5: `DangerousActionGuard.swift`, `Tests/DangerousActionGuard` — обязательное подтверждение и append-only JSONL-журнал (`0600`).
+- [x] S6: `VoicePrivacyPolicy.swift`, `Tests/VoicePrivacyPolicy` — локальное распознавание по умолчанию, согласие на облако, автоочистка и удаление всех записей.
+- [x] S7: `EncryptedBackup.swift`, `Tests/EncryptedBackup` — PBKDF2-SHA256 + AES-256-GCM (`NORABAK1`) с обратной совместимостью legacy-бэкапов.
+- [x] S8: `UpdateRollback.swift`, `Tests/UpdateRollback` — снимок предыдущего `.app` перед обновлением и атомарный откат без затрагивания данных пользователя.
+- [x] S9: `ApiKeyHostGuard.swift`, `Tests/ApiKeyHostGuard` — allowlist хостов по провайдерам, запрет HTTP-даунгрейда и кросс-хост редиректов.
+- [x] S10: `Tools/audit-release-security.sh`, `docs/SECURITY-AUDIT-REPORT.md`, `Tests/SecurityAudit` — автоматический аудит прав, Info.plist и версий зависимостей.
+
+**Волна 3 (Доступность и локализация):**
+- [x] D2/D8 (база): `AccessibilityAudit.swift`, `Tests/AccessibilityAudit` — проверка `accessibilityLabel`, роли и клавиатурного фокуса. *(Полный ручной VoiceOver-прогон — в живой macOS.)*
+- [x] D5/D6: `Resources/Localizable.xcstrings` (677 ключей, 100% RU/EN, 8 plural-счётчиков / 48 форм), `LocalizationCatalog.swift`, `Tests/LocalizationCatalog`.
+- [x] D7: `Tests/ContrastAudit` — 76/76 проверок WCAG AA (0 нарушений).
+
+**Волна 4 (Техническое развитие):**
+- [x] T3: `VirtualizedChatList.swift`, `Tests/VirtualizedChatList` — `O(log n)` поиск и `O(visible)` материализация (1000 реплик за 0,92 мс, 29 строк).
+- [x] T5: `Tools/screenshot-diff.py`, `Tests/ScreenshotDiff` — PNG diff с допуском без внешних зависимостей.
+- [x] T6: `Tests/NetworkLayer` — `MockURLProtocol` (чанки SSE, `[DONE]`, пустое тело, битый JSON, таймаут, отмена, HTTP 429/500).
+- [x] T8: `DiagnosticLog.swift`, `Tests/DiagnosticLog` — кольцевой буфер `0600` с маскированием секретов/PII и экспортом TXT/JSON.
+- [x] T9: `Tools/check-dependencies.sh`, `docs/DEPENDENCIES-POLICY.md` — проверка Sparkle `2.10.0` SHA-256 и Whisper.
+- [x] T11: `Tools/perf-budget.py`, `Tools/perf-budget.json`, `Tests/PerfBudget` — пороги бюджета производительности для CI.
+
+**Волна 5 (Позже · 3–12 месяцев):**
+- [x] L1: `PluginManager.swift`, `Tests/PluginManager` — манифест, Ed25519 подпись, права через S3, чистое удаление.
+- [x] L2: `ScenariosV2.swift`, `Tests/ScenariosV2` — граф шагов с переменными, безопасным вычислителем условий и JSON экспортом/импортом.
+- [x] L3: `SettingsConflictSync.swift`, `Tests/SettingsConflictSync` — поверх `EncryptedBackup`, векторные часы, конфликты двух Mac, откат.
+- [x] L4: `OfflineMode.swift`, `Tests/OfflineMode` — маршрутизация на Ollama/локальный поиск, очередь cloud-only запросов и повтор.
+- [x] L5: `Tools/nora_gateway/companion_v2.py`, `test_companion_v2.py` — заметки, напоминания и очередь подтверждений на Mac.
+- [x] L6: `Nora_windows/src/parity.ts` — общий формат переноса заметок, памяти и шаблонов с merge по `updatedAt`.
+- [x] L7: `Nora/Nora/comm/nora_desktop_sync.py`, `tests/test_desktop_sync.py`, `Sources/HomeMemorySync.swift`, `Tests/HomeMemorySync` — двусторонняя синхронизация с изоляцией по UUIDv4 `user_id` (`memory_{user_id}` + фильтр метаданных).
+- [x] L8: `AvatarThemeBundle.swift`, `Tests/AvatarThemeBundle` — `.norabundle` с проверкой схемы, лимитов и запретом path traversal.
+- [x] L9: `ProfileManager.swift`, `Tests/ProfileManager` — изолированные каталоги профилей (`0700`) и очистка кэшей при переключении.
+- [x] L10: `ScreenUnderstanding.swift`, `Tests/ScreenUnderstanding` — явный вызов захвата, обнуление буфера в памяти без согласия на сохранение.
+- [x] L11: `UpdateChannels.swift`, `Tools/notarize-release.sh`, `Tests/UpdateChannels` — каналы stable/beta, SemVer, интеграция с S8, скрипт нотаризации. *(Живая нотаризация Apple Developer ID не запускалась.)*
+- [x] L12: `Tools/nora_gateway/shared_calendar.py`, `test_shared_calendar.py`, `Sources/SharedCalendar.swift`, `Tests/SharedCalendar` — приглашения, роли viewer/editor, отзыв доступа.
+- [x] L13: `Tools/nora_gateway/shared_notes.py`, `test_shared_notes.py`, `Sources/SharedNotes.swift`, `Tests/SharedNotes` — ACL и 3-way merge с сохранением обеих сторон при конфликте.
+- [x] L15: `BankConnector.swift`, `Tests/BankConnector` — read-only архитектура адаптеров, отдельное зашифрованное хранилище `BankVault/`, отключение с удалением данных. *(Живой банк/OAuth не подключались.)*
+
+**Волна 6 — интеграция, разделение монолитов и финальная проверка (29 декабря 2026):**
+- [x] T1: `Sources/Monitor.swift` разделён на 6 файлов (`Monitor.swift` 1 875 строк, `Monitor+Music.swift` 1 919, `Monitor+Voice.swift` 1 536, `Monitor+Planning.swift` 1 064, `Monitor+Chat.swift` 977, `Monitor+Integrations.swift` 766; сохранены все хуки `NoraServer10Client`).
+- [x] T2: `Sources/main.swift` сжат с 5 612 до 17 строк (`AppNavigation.swift` 1 026, `AppWindowController.swift` 1 211, `AppMenuBuilder.swift` 441, `AppLifecycle.swift` 2 933; сохранены все 11 проверок `AppLock.shared.isLocked`, подключены `nora://intent/` F28 и `UnifiedNotificationCenter` F33).
+- [x] T4 (`NoraStudio.swift`): устранены предупреждения строгой конкурентности у `WKDownloadDelegate` и `NoraStudioWindow` (`@MainActor`, 0 предупреждений в файле).
+- [x] T10 (`ModernSpeech.swift`): старый `SFSpeechRecognizer` fallback явно изолирован и помечен `@available(macOS, introduced: 12.0, deprecated: 26.0)` с сохранением совместимости macOS 12–14.
+- [x] Интеграции Batch A: `ApiKeyHostGuard` (`S9`, включая `ai.api.cloud.yandex.net`) в `AIProviders.swift`; `EncryptedBackup` (`S7`) в `SettingsSync.swift`; `UpdateRollbackManager` (`S8`) и `UpdateChannel`/`UpdateChannelRouter` (`L11`) в `Updater.swift`; `LocalizationCatalog` (`D5`/`D6`) в `Localizer.swift`; `DiagnosticLogStore` (`T8`) в `SafeDiagnostics.swift`; `NoraWeatherWidget` (`F25`) в `Widget/NoraWidget.swift`; `MenuBarStatusFormatter` (`F32`) в `NoraExtras.swift`.
+- [x] CI (`.github/workflows/desktop.yml`): добавлены шаги `Tools/check-dependencies.sh` (`T9`), `Tools/audit-release-security.sh` (`S10`) и прогоны `Tests/ScreenshotDiff` (`T5`), `Tests/PerfBudget` (`T11`), `Tests/SecurityAudit` (`S10`).
+- [x] D4 (замер classic): 26 экранов `classic` при `1080×700 light` — `всего замечаний: 0`; осталось 234 рамки `< 44 pt` (снижено с 240, в т. ч. `PillButton` и `NSPopUpButton` системной высоты 24 pt).
+- [x] Проверки на свежей сборке: `build.sh --native` (exit 0), `codesign --verify --deep --strict` (OK), `Tests/IsolatedApp/run.sh` (**322 проверки, PASS**), `Tools/check-dependencies.sh` (OK), `Tests/SecurityAudit` (1/1 OK), `Tests/ScreenshotDiff` (3/3 OK), `Tests/PerfBudget` (3/3 OK), `Tools/nora_gateway` (27/27 OK).
+
+### 29 декабря 2026 — доводка частично выполненных пунктов (N3, N4, F1, F34, D3, L14, T12)
+
+- [x] **T12**: заголовки и статусы `ROADMAP.md`, `TECH_DEBT.md` и `KNOWN_ISSUES.md` актуализированы под 0.9.7 (включая выполненные `T1`, `T2`, `S1`, `N4`-оптимизацию и `D3`-проверку).
+- [x] **N4 (ускорение длинного чата)**: по `sample` выявлено, что `901/901` сэмплов уходило в `CoreAutoLayout` / `NSISEngine` при раскладке `NSStackView`; `LayoutCheck.overlaps(in:)` переведён с $O(N^2)$ на sweep-line $O(N \log N)$. Итоговое время прогона на 1000 репликах снижено в **90 раз** (`2152,25 с` → **`23,95 с`**). *(Интерактивный Instruments, 2 дисплея, сон и физический Intel Mac остаются ручной проверкой.)*
+- [x] **D3 (автоматическая проверка)**: добавлены переопределения `NORA_REDUCE_MOTION`, `NORA_INCREASE_CONTRAST`, `NORA_REDUCE_TRANSPARENCY` в `DesignSystem.swift`, `Glass.swift` и `InstrumentKit.swift`; исправлена обрезка «Мониторинг ИИ» в сайдбаре при масштабе текста 140% (`SidebarItemView.trailingSpace` в `main.swift`) и ширина многострочного сообщения в `ChatBubbleView.layoutAndMeasure` (`AssistantScreen.swift`). При одновременном включении всех настроек (`140%` текст + `130%` кнопки + контраст + движение + прозрачность) на изолированном профиле `modern light/dark` и `pistachio light/dark` — **0 замечаний** во всех 4 прогонах.
+- [x] **L14 (офлайн-очередь и конфликты)**: в `Tools/nora_gateway/test_shared_shopping.py` добавлен `test_offline_queue_reconnect_and_conflict` (удаление во время офлайна `404`, дубликат ID `409`, идемпотентность после перезапуска); `nora_gateway` — **24/24 OK**. *(Живая проверка развёрнутого шлюза в Telegram на телефоне и Mac остаётся за владельцем.)*
+- [x] **F1 (программная задержка остановки)**: добавлен `Tests/SpeechInterrupt/main.swift` (`AVAudioPlayer.stop()` `0,023 мс`, `AVSpeechSynthesizer.stopSpeaking` `0,050 мс`, `voiceGeneration` предотвращает наложения). *(В песочнице нет живого аудиовыхода CoreAudio — слуховая проверка остаётся ручной.)*
+- [x] **N3 (исправление CI PR #5)**: устранён таймаут тайпчекера Xcode 26 в `Tests/AIUsage/main.swift` (`expectedCost` разбит на 3 подвыражения); подтверждено, что красный CI в `Release Nora Desktop` блокирует публикацию релиза.
+- [x] **F34 (точная диагностика macOS)**: в headless-окружении подтверждены `SFSpeechRecognizer.authorizationStatus() = 1 (denied)`, отсутствие ресурса `ru-RU` и `SpeechTranscriber.supportedLocales = 0`; живой прогон обоих движков Apple требует обычной пользовательской сессии.
+- [x] **Исправление `Tests/MusicPlaylistSync/run.sh` и `DiagnosticLog.swift:20`**: обновлены пути `sed` после разделения `Monitor.swift` → `Monitor+Music.swift`, в `DiagnosticLog.swift` `try!` заменён на `compactMap { try? ... }` для `Tests/SourceSafety`.
+
 ---
 
 ## Сейчас · 1–2 недели
@@ -108,6 +183,14 @@
 | N4 | Профилирование на живом Mac: чат, редактор аватара, сон и пробуждение, полноэкранный режим, два дисплея, Intel. В прошлых сессиях Instruments не запускался. | M | P0 | Доступ к Mac с графической сессией | Замеры памяти, запуска, прокрутки и CPU при записи записаны в Roadmap; утечки найдены и заведены или подтверждено их отсутствие |
 
 ### Промежуточные замеры N4
+
+29 декабря 2026, 0.9.7 arm64, `NORA_DEMO=1 NORA_LAYOUT_CHECK=1 NORA_LAYOUT_TARGETS=1 NORA_CHAT_RENDER_CHECK=1 NORA_THEME=light 1080×700` (после оптимизации `LayoutCheck.overlaps(in:)` до $O(N \log N)$ и оптимизаций `AssistantScreen.swift`):
+
+| Реплик | Было: весь прогон, с | Стало: весь прогон, с | Ускорение |
+|---:|---:|---:|---:|
+| 200 | 16,82 | **7,74** | 2,2× |
+| 500 | 267,10 | **12,44** | 21,5× |
+| 1000 | 2152,25 | **23,95** | **89,9×** |
 
 28 декабря 2026, 0.9.4 arm64, светлая «Фисташка» 1080×700. По одному запуску копии NoraDesktop с NORA_DEMO, NORA_LAYOUT_CHECK, NORA_LAYOUT_TARGETS и NORA_CHAT_RENDER_CHECK. Время процесса по monotonic, пик RSS по wait4. Во всех завершённых прогонах 26 экранов и 0 замечаний.
 

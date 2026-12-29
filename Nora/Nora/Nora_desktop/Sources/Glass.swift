@@ -79,10 +79,9 @@ enum Glass {
     /// для проверки раскладки и для машин, где эффект ведёт себя странно.
     static var prefersSolid: Bool {
         if ProcessInfo.processInfo.environment["NORA_SOLID_GLASS"] != nil { return true }
-        let workspace = NSWorkspace.shared
         return DesignSystem.GlassMaterial.needsOpaque(disabled: level == .off,
-                                                      reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
-                                                      increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast)
+                                                      reduceTransparency: DesignSystem.reduceTransparency,
+                                                      increaseContrast: DesignSystem.increasedContrast)
     }
 
     /// Цвет контура стекла: тонкая светлая кромка на тёмном, тёмная на светлом.

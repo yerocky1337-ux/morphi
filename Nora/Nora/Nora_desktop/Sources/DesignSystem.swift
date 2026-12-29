@@ -226,7 +226,24 @@ enum DesignSystem {
 
     static var duration: TimeInterval { Motion.off ? 0 : 0.18 }
     static let feedbackTiming = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
-    static var increasedContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    static var increasedContrast: Bool {
+        accessibilityOverride("NORA_INCREASE_CONTRAST") ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    }
+    static var reduceMotion: Bool {
+        accessibilityOverride("NORA_REDUCE_MOTION") ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+    static var reduceTransparency: Bool {
+        accessibilityOverride("NORA_REDUCE_TRANSPARENCY") ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    }
+
+    private static func accessibilityOverride(_ key: String) -> Bool? {
+        guard let raw = ProcessInfo.processInfo.environment[key] else { return nil }
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "on": return true
+        case "0", "false", "no", "off": return false
+        default: return nil
+        }
+    }
 
     static func scaled(_ size: CGFloat) -> CGFloat { (size * Theme.textScale * 2).rounded() / 2 }
 }

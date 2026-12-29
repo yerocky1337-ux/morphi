@@ -240,6 +240,9 @@ extension Monitor {
                                           created: Date(), source: source), at: 0)
         }
         saveMemoryItems()
+        if !Monitor.isDemo, let saved = memoryItems.first(where: { $0.text == text }) {
+            NoraServer10Client.shared.pushMemoryIfConnected(key: saved.id, value: saved.text)
+        }
         logCommand("Память: " + text)
         return "Запомнила: " + text.prefix(1).lowercased() + text.dropFirst() + "."
     }

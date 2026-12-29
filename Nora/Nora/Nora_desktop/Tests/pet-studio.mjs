@@ -94,7 +94,7 @@ export async function verify(name,extras) {
 
 // Reuse each model's own clip list and texture checks when run directly.
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  for (const name of ['PetGaze','Pixel','Mocha','Neya','Ember','Snow','Luna']) {
+  for (const name of ['PetGaze','Pixel','Mocha','Neya','Ember','Snow','Chestnut','Luna']) {
     const test=fileURLToPath(new URL('./'+name+'/main.mjs',import.meta.url));
     execFileSync(process.execPath,[test],{stdio:'inherit'});
   }

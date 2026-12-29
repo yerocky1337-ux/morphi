@@ -700,7 +700,7 @@ final class Readout: NSView {
 enum Motion {
 
     /// Человек включил «Уменьшить движение» — анимаций нет, изменения мгновенные.
-    static var off: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var off: Bool { DesignSystem.reduceMotion }
 
     /// Плавное изменение свойств вида (прозрачность, ширина и т. п.).
     static func run(_ duration: TimeInterval, _ changes: @escaping () -> Void) {

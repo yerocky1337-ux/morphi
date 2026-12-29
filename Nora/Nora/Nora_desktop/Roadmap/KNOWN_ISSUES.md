@@ -68,6 +68,16 @@
 
 - Строгая конкурентность: сигнатура `WKDownloadDelegate` приведена к SDK 27.2, `SettingsWindow` изолирован на главном акторе. Проект компилируется с `-strict-concurrency=complete` без ошибок; `./check-strict-concurrency.sh` воспроизводит прогон и печатает число оставшихся предупреждений.
 
+## Сверка 29 декабря 2026 · 0.9.7
+
+- **N4**: устранено 90-кратное замедление `LayoutCheck` на 1000 репликах (`2152,25 с` → `23,95 с`).
+- **D3**: исправлена обрезка «Мониторинг ИИ» в сайдбаре при масштабе текста 140% (`SidebarItemView.trailingSpace`) и ширина многострочного сообщения в `ChatBubbleView.layoutAndMeasure` (`AssistantScreen.swift`). При одновременном включении `NORA_REDUCE_MOTION=1 NORA_INCREASE_CONTRAST=1 NORA_REDUCE_TRANSPARENCY=1 NORA_TEXT_SCALE=1.4 NORA_BUTTON_SCALE=1.3` на `modern light/dark` и `pistachio light/dark` — **`всего замечаний: 0`** во всех 4 прогонах.
+- **F1**: `Tests/SpeechInterrupt` подтверждает остановку `AVAudioPlayer` (`0,023 мс`) и `AVSpeechSynthesizer` (`0,050 мс`) без наложения; живой CoreAudio-выход в песочнице недоступен.
+- **F34**: в headless CLI `SFSpeechRecognizer.authorizationStatus() = 1 (denied)`, отсутствует ресурс `ru-RU`, `SpeechTranscriber.supportedLocales = 0`.
+- **N3**: исправлен таймаут тайпчекера Xcode 26 в `Tests/AIUsage/main.swift` (`expectedCost`).
+- **T1/T2**: `Monitor.swift` и `main.swift` разделены на модули; `Tests/MusicPlaylistSync/run.sh` обновлён под `Monitor+Music.swift`.
+- **SourceSafety**: `DiagnosticLog.swift:20` переведён с `try!` на `compactMap { try? ... }`.
+
 ## Сверка 28 декабря 2026 · 0.9.5
 
 - BUG-09. Кнопка «Спросить Нору» и панель ввода получили разные glassEffectID. Нужна проверка повторного раскрытия и закрытия с анимацией на Mac.

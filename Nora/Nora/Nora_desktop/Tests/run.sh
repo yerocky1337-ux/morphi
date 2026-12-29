@@ -37,33 +37,71 @@ for test in Tests/*/main.swift; do
     case "$name" in
         AIUsage) swift_test "$name" Sources/AIUsage.swift Sources/AIUsageMeter.swift ;;
         AIApps) swift_test "$name" Sources/AIApps.swift Sources/AIUsage.swift ;;
+        AccessibilityAudit) swift_test "$name" Sources/AccessibilityAudit.swift ;;
+        ApiKeyHostGuard) swift_test "$name" Sources/ApiKeyHostGuard.swift ;;
+        AppleCalendarSync) swift_test "$name" Sources/AppleCalendarSync.swift Sources/PrivateSecretsFile.swift ;;
         AssistantStates) swift_test "$name" -D ASSISTANT_STATES_TEST Sources/AssistantStates.swift Sources/ConnectionVerdict.swift Sources/AIConnectionProbe.swift Tests/ConnectionVerdict/Failure.swift ;;
         AvatarCode) swift_test "$name" -D AVATAR_CODE_TEST Sources/AvatarCode.swift Sources/AvatarDetail.swift ;;
         AvatarPreparedOutfit) swift_test "$name" -D AVATAR_CODE_TEST Sources/AvatarCode.swift Sources/AvatarPreparedOutfit.swift ;;
+        AvatarThemeBundle) swift_test "$name" Sources/AvatarThemeBundle.swift ;;
+        BankConnector) swift_test "$name" Sources/BankConnector.swift Sources/EncryptedLocalStore.swift Sources/PrivateSecretsFile.swift ;;
         ChatBranch) swift_test "$name" Sources/ChatBranch.swift ;;
         ChatDrafts) swift_test "$name" Sources/ChatDrafts.swift Sources/PrivateSecretsFile.swift ;;
         ClipboardHistory) swift_test "$name" -D CLIPBOARD_HISTORY_TEST Sources/ClipboardHistory.swift Sources/PrivateSecretsFile.swift ;;
         ConnectionVerdict) swift_test "$name" Sources/ConnectionVerdict.swift Sources/AIConnectionProbe.swift Tests/ConnectionVerdict/Failure.swift ;;
+        ContrastAudit) swift_test "$name" ;;
+        DangerousActionGuard) swift_test "$name" Sources/DangerousActionGuard.swift Sources/PrivateSecretsFile.swift ;;
+        DiagnosticLog) swift_test "$name" Sources/DiagnosticLog.swift Sources/PrivateSecretsFile.swift ;;
         DictationTarget) swift_test "$name" -D DICTATION_TARGET_TEST Sources/DictationTarget.swift ;;
+        EncryptedBackup) swift_test "$name" Sources/EncryptedBackup.swift ;;
+        EncryptedLocalStore) swift_test "$name" Sources/EncryptedLocalStore.swift Sources/PrivateSecretsFile.swift ;;
         FolderSpotlightSearch) swift_test "$name" -D FOLDER_SPOTLIGHT_TEST Sources/FolderSpotlightSearch.swift ;;
+        GatewayWizard) swift_test "$name" Sources/GatewayWizard.swift ;;
         GeminiStudio) swift_test "$name" Sources/GeminiStudioProtocol.swift ;;
         HomeClient) swift_test "$name" Sources/HomeClient.swift Sources/HomeAudio.swift ;;
+        HomeMemorySync) swift_test "$name" Sources/HomeMemorySync.swift ;;
+        LocalizationCatalog) swift_test "$name" Sources/LocalizationCatalog.swift ;;
         LyricsLibrary) swift_test "$name" Sources/TimedLyrics.swift Sources/LyricsLibrary.swift ;;
         LocalRequest) swift_test "$name" Sources/LocalRequest.swift Sources/ReminderSchedule.swift Sources/AlarmSchedule.swift ;;
         PistachioFileRequest) swift_test "$name" Sources/PistachioFileRequest.swift Sources/LocalRequest.swift Sources/ReminderSchedule.swift Sources/AlarmSchedule.swift ;;
         LaunchShortcuts) swift_test "$name" Sources/LaunchShortcuts.swift Sources/PrivateSecretsFile.swift ;;
+        MeetingMode) swift_test "$name" -D MEETING_MODE_TEST Sources/MeetingMode.swift Sources/PrivateSecretsFile.swift ;;
         MemoryArchive) swift_test "$name" -D MEMORY_ARCHIVE_TEST Sources/Memory.swift Sources/MemoryArchive.swift Sources/PrivateSecretsFile.swift ;;
         MemorySummary) swift_test "$name" -D MEMORY_ARCHIVE_TEST Sources/Memory.swift Sources/MemoryArchive.swift Sources/PrivateSecretsFile.swift Sources/MemorySummary.swift ;;
+        MenuBarStatus) swift_test "$name" Sources/MenuBarStatus.swift ;;
+        NetworkLayer) swift_test "$name" ;;
+        NewsTopicsCache) swift_test "$name" Sources/NewsTopicsCache.swift Sources/PrivateSecretsFile.swift ;;
+        NoraAppIntents) swift_test "$name" -D NORA_APP_INTENTS_TEST Sources/NoraAppIntents.swift ;;
         NoteLibrary) swift_test "$name" Sources/NoteLibrary.swift Sources/PrivateSecretsFile.swift ;;
+        NoraServer10Client) swift_test "$name" -D SERVER10_CLIENT_TEST Sources/NoraServer10Client.swift ;;
         MusicMovie) swift_test "$name" -target "$(uname -m)-apple-macos12.0" Sources/TimedLyrics.swift Sources/MusicMovie.swift Sources/MusicMovieWriter.swift ;;
         MediaKeys) swift_test "$name" Sources/MediaKeys.swift Sources/MediaKeyCode.swift ;;
         NoteRichText) swift_test "$name" ;;
+        OfflineMode) swift_test "$name" Sources/OfflineMode.swift ;;
+        PluginManager) swift_test "$name" Sources/PluginManager.swift Sources/PluginPermissions.swift Sources/PrivateSecretsFile.swift ;;
+        PluginPermissions) swift_test "$name" Sources/PluginPermissions.swift Sources/PrivateSecretsFile.swift ;;
+        ProactiveCards) swift_test "$name" -D PROACTIVE_CARDS_TEST Sources/ProactiveCards.swift Sources/PrivateSecretsFile.swift ;;
+        ProfileManager) swift_test "$name" Sources/ProfileManager.swift Sources/PrivateSecretsFile.swift ;;
+        PromptInjectionGuard) swift_test "$name" Sources/PromptInjectionGuard.swift ;;
+        ScenariosV2) swift_test "$name" Sources/ScenariosV2.swift ;;
+        ScreenUnderstanding) swift_test "$name" Sources/ScreenUnderstanding.swift ;;
+        SettingsConflictSync) swift_test "$name" Sources/SettingsConflictSync.swift Sources/EncryptedBackup.swift ;;
+        SharedCalendar) swift_test "$name" Sources/SharedCalendar.swift ;;
+        SharedNotes) swift_test "$name" Sources/SharedNotes.swift ;;
+        SmartHomeBridge) swift_test "$name" Sources/SmartHomeBridge.swift ;;
         SpeechLexicon) swift_test "$name" Sources/SpeechLexicon.swift Sources/PrivateSecretsFile.swift ;;
         Shortcuts) swift_test "$name" Sources/ShortcutCatalog.swift ;;
+        SpeechInterrupt) swift_test "$name" ;;
         SpeechLanguage) swift_test "$name" -D SPEECH_LANGUAGE_TEST Sources/SpeechLanguage.swift ;;
         Templates) swift_test "$name" -D TEXT_TEMPLATES_TEST Sources/TextTemplates.swift Sources/PrivateSecretsFile.swift ;;
         TodoPlanning) swift_test "$name" -D TODO_PLANNING_TEST Sources/TodoPlanning.swift ;;
+        UnifiedNotificationCenter) swift_test "$name" -D UNIFIED_NOTIFICATIONS_TEST Sources/UnifiedNotificationCenter.swift ;;
+        UpdateChannels) swift_test "$name" Sources/UpdateChannels.swift Sources/UpdateRollback.swift ;;
+        UpdateRollback) swift_test "$name" Sources/UpdateRollback.swift ;;
+        VirtualizedChatList) swift_test "$name" Sources/VirtualizedChatList.swift ;;
         VoiceCommands) swift_test "$name" -D VOICE_COMMANDS_TEST Sources/VoiceCommands.swift ;;
+        VoicePrivacyPolicy) swift_test "$name" Sources/VoicePrivacyPolicy.swift Sources/PrivateSecretsFile.swift ;;
+        WeatherAlerts) swift_test "$name" -D WEATHER_ALERTS_TEST Sources/WeatherAlerts.swift Sources/PrivateSecretsFile.swift ;;
         TelegramComputer) swift_test "$name" Sources/TelegramComputer.swift Sources/TelegramWakeSettings.swift Tests/TelegramControl/Fakes.swift ;;
         TelegramMiniState) swift_test "$name" Sources/TelegramMiniState.swift Tests/TelegramControl/Fakes.swift ;;
         TelegramControl)
@@ -76,7 +114,7 @@ done
 
 if [[ "${NORA_AVATAR_CHECK:-}" == 1 ]]; then
     node Tests/PetGaze/main.mjs
-    for test in Tests/{Mocha,Neya,Ember,Snow}/main.mjs; do
+    for test in Tests/{Mocha,Neya,Ember,Snow,Chestnut}/main.mjs; do
         if [[ -f "$test" ]]; then node "$test"; fi
     done
     exit 0
@@ -99,6 +137,7 @@ if command -v node >/dev/null 2>&1; then
     node Tests/Neya/main.mjs
     node Tests/Ember/main.mjs
     node Tests/Snow/main.mjs
+    node Tests/Chestnut/main.mjs
     node Tests/Luna/main.mjs
 fi
 

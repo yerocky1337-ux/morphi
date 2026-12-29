@@ -114,6 +114,41 @@ class SharedShoppingTests(unittest.TestCase):
         self.assertTrue(item["done"])
         self.assertEqual(item["quantity"], "2 уп.")
 
+    def test_offline_queue_reconnect_and_conflict(self):
+        mac = self.account(10)
+        phone = self.account(11)
+        list_id = identifier()
+        existing_id, new_id = identifier(), identifier()
+
+        self.assertEqual(self.mutate(mac, "create", list=list_id, title="Покупки")[0], 200)
+        invite = self.mutate(mac, "invite", list=list_id)[1]["invite"]
+        self.assertEqual(self.mutate(phone, "join", invite=invite)[0], 200)
+        self.assertEqual(self.mutate(mac, "add", list=list_id, item=existing_id, name="Хлеб")[0], 200)
+
+        # Phone queues offline mutations while Mac deletes the existing item before reconnect.
+        queued_check = {"op": identifier(), "action": "check", "list": list_id, "item": existing_id, "done": True}
+        queued_edit = {"op": identifier(), "action": "edit", "list": list_id, "item": existing_id, "quantity": "2 шт."}
+        queued_add_conflict = {"op": identifier(), "action": "add", "list": list_id, "item": new_id, "name": "Сыр"}
+        queued_add_ok = {"op": identifier(), "action": "add", "list": list_id, "item": new_id, "name": "Яблоки"}
+
+        self.assertEqual(self.mutate(mac, "remove", list=list_id, item=existing_id)[0], 200)
+
+        # Reconnect replay: mutations targeting the removed item fail cleanly with 404.
+        self.assertEqual(self.handle("/shopping/api/mutate", queued_check, phone), (404, {"ok": False, "error": "item_unavailable"}))
+        self.assertEqual(self.handle("/shopping/api/mutate", queued_edit, phone), (404, {"ok": False, "error": "item_unavailable"}))
+
+        # Valid queued addition succeeds and a conflicting add with a different op returns 409.
+        self.assertEqual(self.handle("/shopping/api/mutate", queued_add_ok, phone)[0], 200)
+        self.assertEqual(self.handle("/shopping/api/mutate", queued_add_conflict, phone), (409, {"ok": False, "error": "item_exists"}))
+
+        # Replaying the accepted op after a gateway restart remains idempotent.
+        self.gateway.shopping = SharedShopping(self.path, self.bot_token, self.secret)
+        self.assertEqual(self.handle("/shopping/api/mutate", queued_add_ok, phone)[0], 200)
+        items = self.state(mac)[0]["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["id"], new_id)
+        self.assertEqual(items[0]["name"], "Яблоки")
+
     def test_shopping_cannot_access_mac_api(self):
         phone = self.account(2)
         self.assertEqual(self.handle("/api/getUpdates", auth=phone)[0], 401)
