@@ -2,6 +2,16 @@ import Foundation
 
 /// Принимает флаги, никогда не получает текст команд, ошибок и содержимое файлов.
 enum SafeDiagnostics {
+    // The standalone report test builds this file without the logging module.
+    protocol LogExporter: Actor {
+        associatedtype Format: Sendable
+        func export(_ format: Format, to destination: URL) throws
+    }
+
+    static func exportLog<Store: LogExporter>(from store: Store, format: Store.Format, to destination: URL) async throws {
+        try await store.export(format, to: destination)
+    }
+
     static func report(version: String, os: String, previousCrash: Bool,
                        exception: Bool, notesError: Bool, mediaError: Bool) -> String {
         func number(_ string: String) -> String {

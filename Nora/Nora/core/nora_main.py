@@ -247,6 +247,16 @@ def _play_audio(audio_bytes: bytes):
         Path(tmp).unlink(missing_ok=True)
 
 
+def _connect_mqtt(client):
+    import ssl
+
+    if not (config.MQTT_TLS and config.MQTT_USER and config.MQTT_PASSWORD):
+        raise RuntimeError("Для MQTT нужны TLS, MQTT_USER и MQTT_PASSWORD")
+    client.tls_set_context(ssl.create_default_context())
+    client.username_pw_set(config.MQTT_USER, config.MQTT_PASSWORD)
+    client.connect(config.MQTT_BROKER, config.MQTT_PORT, 60)
+
+
 def server_mode(deps: Deps, mode_args) -> None:
     log.info("Нора запущен в SERVER-режиме (MQTT)...")
     import paho.mqtt.client as mqtt
@@ -304,19 +314,7 @@ def server_mode(deps: Deps, mode_args) -> None:
     mqtt_client = mqtt.Client()
     mqtt_client.on_message = on_message
 
-    # Безопасность: логин/пароль + TLS (если настроены в .env)
-    if config.MQTT_USER:
-        mqtt_client.username_pw_set(config.MQTT_USER, config.MQTT_PASSWORD or None)
-        log.info("MQTT: авторизация пользователем «%s»", config.MQTT_USER)
-    if config.MQTT_TLS:
-        try:
-            import ssl
-            mqtt_client.tls_set(ssl.PROTOCOL_TLS_CLIENT)
-            log.info("MQTT: TLS включён")
-        except Exception as exc:
-            log.warning("MQTT: не удалось включить TLS: %s", exc)
-
-    mqtt_client.connect(config.MQTT_BROKER, config.MQTT_PORT, 60)
+    _connect_mqtt(mqtt_client)
     for topic in (config.MQTT_TOPIC_WAKE, config.MQTT_TOPIC_COMMAND,
                   config.MQTT_TOPIC_LOCATION):
         mqtt_client.subscribe(topic)
@@ -422,14 +420,15 @@ def main():
     except Exception as exc:
         log.warning("Авто-бэкап не запущен: %s", exc)
 
-    # Telegram-бот (allowlist chat_id из config.TELEGRAM_ALLOWED_IDS)
+    # Telegram-бот (allowlist user_id из config.TELEGRAM_ALLOWED_IDS)
     if config.TELEGRAM_BOT_TOKEN:
         try:
             telegram_bot = TelegramBot(config.TELEGRAM_BOT_TOKEN,
-                                       allowed_ids=config.TELEGRAM_ALLOWED_IDS)
+                                       allowed_ids=config.TELEGRAM_ALLOWED_IDS,
+                                       owner_id=config.TELEGRAM_OWNER_ID)
             telegram_bot.start()
-        except Exception as exc:
-            log.warning("Telegram-бот не запущен: %s", exc)
+        except Exception:
+            log.warning("Telegram-бот не запущен")
 
     # Callback автоматизаций: сработавшая автоматизация = обычная команда
     def on_automation_fired(auto):

@@ -188,10 +188,7 @@ enum ApiKeyStore {
     }
 }
 
-/// Хранилище секретов Норы: файл ~/.nora/secrets.json, доступный только вашей учётной записи (0600).
-/// Раньше ключи лежали в связке ключей macOS, но у сборки без подписи Apple Developer каждое
-/// обновление — «новая программа», и macOS снова и снова спрашивала пароль связки.
-/// Старые ключи из связки переезжают сами, без окна пароля (если связка их отдаёт молча).
+/// Старые записи переносим по одной после проверки чтения из Keychain.
 struct KeychainStore {
     let service: String
 
@@ -213,15 +210,15 @@ struct KeychainStore {
         if error is DecodingError {
             message = "Файл ключей повреждён. Восстановите его из резервной копии."
         } else if writing {
-            message = "Проверьте права доступа к файлу и свободное место на диске."
+            message = "Проверьте доступ к связке ключей и файлу переноса."
         } else {
-            message = "Проверьте права доступа к файлу ключей."
+            message = "Проверьте доступ к связке ключей и файлу переноса."
         }
         DispatchQueue.main.async {
             guard let app = NSApp else { return }
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = writing ? "Ключи не изменены" : "Не удалось прочитать ключи"
+            alert.messageText = writing ? "Ошибка сохранения ключей" : "Не удалось прочитать ключи"
             alert.informativeText = message
             alert.addButton(withTitle: "Закрыть")
             if let window = app.keyWindow, window.attachedSheet == nil, !window.isSheet {
@@ -232,56 +229,86 @@ struct KeychainStore {
         }
     }
 
+    private func query(_ account: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    private func check(_ status: OSStatus) throws {
+        if status != errSecSuccess {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+    }
+
+    private func readKey(_ account: String) throws -> Data? {
+        var request = query(account)
+        request[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        try check(status)
+        guard let data = item as? Data else { throw CocoaError(.fileReadCorruptFile) }
+        return data
+    }
+
+    // Called under lock. Never discard an old entry before a byte-for-byte readback.
+    private func store(_ value: String, account: String, legacy: String?, migrating: Bool = false) throws {
+        let data = Data(value.utf8)
+        var item = query(account)
+        let changes = [kSecValueData as String: data]
+        // Migration must never replace a newer credential, even across processes.
+        let status = migrating ? errSecItemNotFound : SecItemUpdate(item as CFDictionary, changes as CFDictionary)
+        if status == errSecItemNotFound {
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            try check(SecItemAdd(item as CFDictionary, nil))
+        } else {
+            try check(status)
+        }
+        guard try readKey(account) == data else { throw CocoaError(.fileWriteUnknown) }
+        if let legacy {
+            try PrivateSecretsFile.update(at: Self.url) { records in
+                if records[service]?[account] == legacy { records[service]?[account] = nil }
+            }
+        }
+    }
+
     func set(_ value: String, for account: String) {
         guard !DeveloperPreview.isEnabled else { return }
         Self.lock.lock(); defer { Self.lock.unlock() }
         do {
-            try PrivateSecretsFile.update(at: Self.url) { $0[service, default: [:]][account] = value }
-        } catch {
-            Self.reportStorageFailure(error, writing: true)
-        }
+            let legacy = try PrivateSecretsFile.read(at: Self.url)[service]?[account]
+            try store(value, account: account, legacy: legacy)
+        } catch { Self.reportStorageFailure(error, writing: true) }
     }
 
     func get(_ account: String) -> String? {
         guard !DeveloperPreview.isEnabled else { return nil }
-        Self.lock.lock()
-        let stored: String?
+        Self.lock.lock(); defer { Self.lock.unlock() }
         do {
-            stored = try PrivateSecretsFile.read(at: Self.url)[service]?[account]
+            if let legacy = try PrivateSecretsFile.read(at: Self.url)[service]?[account] {
+                if let current = try readKey(account) {
+                    return String(data: current, encoding: .utf8)
+                }
+                try store(legacy, account: account, legacy: legacy, migrating: true)
+                return legacy
+            }
+            return try readKey(account).flatMap { String(data: $0, encoding: .utf8) }
         } catch {
             Self.reportStorageFailure(error, writing: false)
-            Self.lock.unlock()
             return nil
         }
-        Self.lock.unlock()
-        if let stored { return stored }
-        // Переезд из связки ключей — без окна пароля: если связка молчит, ключ просто введут заново.
-        guard let legacy = legacyKeychain(account) else { return nil }
-        set(legacy, for: account)
-        return legacy
     }
 
     func remove(_ account: String) {
         guard !DeveloperPreview.isEnabled else { return }
         Self.lock.lock(); defer { Self.lock.unlock() }
         do {
-            try PrivateSecretsFile.update(at: Self.url) { $0[service]?[account] = nil }
-        } catch {
-            Self.reportStorageFailure(error, writing: true)
-            return
-        }
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                       kSecAttrAccount as String: account] as CFDictionary)
-    }
-
-    private func legacyKeychain(_ account: String) -> String? {
-        let context = LAContext()
-        context.interactionNotAllowed = true
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecAttrAccount as String: account, kSecReturnData as String: true,
-                                    kSecUseAuthenticationContext as String: context]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+            let status = SecItemDelete(query(account) as CFDictionary)
+            if status != errSecItemNotFound { try check(status) }
+            if try PrivateSecretsFile.read(at: Self.url)[service]?[account] != nil {
+                try PrivateSecretsFile.update(at: Self.url) { $0[service]?[account] = nil }
+            }
+        } catch { Self.reportStorageFailure(error, writing: true) }
     }
 }

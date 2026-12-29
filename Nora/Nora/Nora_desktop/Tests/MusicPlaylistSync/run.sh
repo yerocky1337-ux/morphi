@@ -12,18 +12,29 @@ mkdir "$CFFIXED_USER_HOME"
     echo 'final class Monitor {'
     echo '    let defaults = MemoryDefaults()'
     echo '    static let isDemo = false'
+    echo '    var playlistQueue = [String](), playlistIndex = 0, radioActive = false'
+    echo '    func notifyObservers() {}'
+    echo '    func playFile(at url: URL) -> String { url.path }'
+    echo '    func playRemote(_ path: String) -> String { path }'
     sed -n \
+        -e '/^    private(set) var playlistRevision:/,/^    }$/p' \
+        -e '/^    let playlistWrites = /,/^    var musicImportEpoch = /p' Sources/Monitor.swift
+    sed -n \
+        -e '/^    func shuffleUpcoming(/,/^    }$/p' \
+        -e '/^    func moveInQueue(/,/^    }$/p' \
+        -e '/^    func clearUpNext(/,/^    }$/p' \
+        -e '/^    private func advanceInQueue(/,/^    }$/p' \
+        -e '/^    static func waveOrder(/,/^    }$/p' \
+        -e '/^    func importMatched(/,/^    }$/p' \
         -e '/^    struct Playlist: Codable {/,/^    }$/p' \
         -e '/^    struct PlaylistTrack: /,/^    }$/p' \
-        -e '/^    private(set) var playlistRevision:/,/^    }$/p' \
-        -e '/^    private func savePlaylists(/,/^    }$/p' \
+        -e '/^    func savePlaylists(/,/^    }$/p' \
         -e '/^    func importMusic(/,/^    }$/p' \
-        -e '/^    let playlistWrites = /,/^    private var musicImportEpoch = /p' \
         -e '/^    private func prepareMusic(/,/^    }$/p' \
         -e '/^    func importVK(/,/^    }$/p' \
         -e '/^    func applyVersions(/,/^    }$/p' \
         -e '/^    func chooseOriginal(/,/^    }$/p' \
-        -e '/^    func prepareForMusicRemoval(/,/^    }$/p' Sources/Monitor.swift
+        -e '/^    func prepareForMusicRemoval(/,/^    }$/p' Sources/Monitor+Music.swift
     echo '}'
     cat Tests/MusicPlaylistSync/Sync.swift
 } > "$work/main.swift"

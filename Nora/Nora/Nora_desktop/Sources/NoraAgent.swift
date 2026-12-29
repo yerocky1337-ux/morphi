@@ -4,7 +4,7 @@ import Security
 
 // MARK: - Ключ Claude API
 
-/// Ключ Claude API хранится в защищённом файле ~/.nora/secrets.json, а не в настройках:
+/// Ключ Claude API хранится в связке ключей macOS, а не в настройках:
 /// так его не видно в файлах и резервных копиях настроек.
 enum ClaudeKey {
     private static let store = KeychainStore(service: "Nora Desktop · Claude API")
@@ -461,6 +461,15 @@ final class NoraAgent {
         }
 
         if let computerUse {
+            if Self.requiresWindowApproval(name) {
+                let target = computerUse.target
+                let action = name == "type_in_window" ? "Ввести текст" : "Нажать в окне"
+                let detail = input["text"] as? String ?? String(describing: input)
+                guard approve(kind: action, explanation: action + " «" + target.name + "»", code: detail, risky: true),
+                      !cancelled, computerUse.restoreFocusAfterApproval() else {
+                    return result("Действие в окне остановлено.", error: true)
+                }
+            }
             onStep?(name == "look_at_window" ? "Нора смотрит на окно" : "Нора работает в окне")
             return computerUse.execute(name, id: id, input: input, cancelled: { self.cancelled })
         }
@@ -575,23 +584,30 @@ final class NoraAgent {
     }
 
     /// Спрашивает разрешение в окне, если так настроено. Вызывается из фонового потока.
-    private func approve(kind: String, explanation: String, code: String, risky: Bool) -> Bool {
+    static func requiresWindowApproval(_ name: String) -> Bool {
+        name != "look_at_window" && name != "scroll_in_window"
+    }
+
+    static func approval(mode: AgentConfirm, remote: Bool, risky: Bool, ask: () -> Bool) -> Bool {
         if remote && risky { return false }
-        switch confirmMode {
-        case .never: return true
-        case .risky where !risky: return true
-        default: break
-        }
-        let permitted = DispatchQueue.main.sync {
-            let alert = NSAlert()
-            alert.messageText = "Нора хочет выполнить: \(explanation)"
-            let shown = code.count > 1200 ? String(code.prefix(1200)) + "\n…" : code
-            alert.informativeText = "\(kind):\n\n\(shown)"
-            alert.alertStyle = risky ? .warning : .informational
-            alert.addButton(withTitle: "Выполнить")
-            alert.addButton(withTitle: "Не выполнять")
-            NSApp.activate(ignoringOtherApps: true)
-            return alert.runModal() == .alertFirstButtonReturn
+        if mode == .never || (mode == .risky && !risky) { return true }
+        return ask()
+    }
+
+    private func approve(kind: String, explanation: String, code: String, risky: Bool) -> Bool {
+        let permitted = Self.approval(mode: confirmMode, remote: remote, risky: risky) {
+            DispatchQueue.main.sync {
+                guard !AppLock.shared.isLocked else { return false }
+                let alert = NSAlert()
+                alert.messageText = "Нора хочет выполнить: \(explanation)"
+                let shown = code.count > 1200 ? String(code.prefix(1200)) + "\n…" : code
+                alert.informativeText = "\(kind):\n\n\(shown)"
+                alert.alertStyle = risky ? .warning : .informational
+                alert.addButton(withTitle: "Выполнить")
+                alert.addButton(withTitle: "Не выполнять")
+                NSApp.activate(ignoringOtherApps: true)
+                return alert.runModal() == .alertFirstButtonReturn && !AppLock.shared.isLocked
+            }
         }
         if !permitted { cancel() }
         return permitted && !cancelled

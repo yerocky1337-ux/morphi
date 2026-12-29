@@ -35,12 +35,29 @@ enum ComponentShowcase {
     }
 
     private static func capture(_ appearance: String, target: Target, to directory: URL) throws {
-        let examples = [("основной текст", Theme.text, Theme.card), ("вторичный текст", Theme.textDim, Theme.card),
-                        ("вторичный текст окна", Theme.textDim, DesignSystem.canvas.resolve(Theme.isLight)),
-                        ("текст акцентной кнопки", Theme.accentInk, Theme.accentFill)]
-        for (label, ink, background) in examples {
-            let ratio = contrast(ink, on: background)
-            precondition(ratio >= 4.5, "Text contrast is below AA for \(label) in \(appearance): \(ratio)")
+        let light = Theme.isLight
+        let panels = [DesignSystem.canvas.resolve(light), Theme.card, Theme.cardStrong, Theme.rowSelection]
+        let labels = [Theme.text, Theme.textDim, Theme.textMuted, Theme.accent,
+                      Theme.good, Theme.warn, Theme.bad, DesignSystem.info.resolve(light)]
+        func check(_ ink: NSColor, _ fill: NSColor, minimum: CGFloat = 4.5) {
+            let ratio = contrast(ink, on: fill)
+            precondition(ratio >= minimum, "Contrast \(ratio) in \(InterfaceLayout.active) \(appearance): \(ink) on \(fill)")
+        }
+        for panel in panels {
+            for label in labels { check(label, panel) }
+            check(Theme.text, panel, minimum: 7)
+            check(DesignSystem.focus.resolve(light), panel, minimum: 3)
+        }
+        for role in [DesignSystem.ButtonRole.primary, .secondary, .danger, .selected, .ghost] {
+            for state in 0...2 {
+                let colors = role.colors(light: light, hovered: state == 1, down: state == 2)
+                for panel in panels {
+                    let fill = panel.blended(withFraction: colors.fill.alphaComponent,
+                                             of: colors.fill.withAlphaComponent(1)) ?? panel
+                    check(colors.ink, fill)
+                    if role == .primary { check(fill, panel, minimum: 3) }
+                }
+            }
         }
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 840, height: 660))
         root.appearance = NSApp.appearance
@@ -71,10 +88,12 @@ enum ComponentShowcase {
         controls.content.addArrangedSubview(buttons)
         let height = max(DesignSystem.workspaceTarget, DesignSystem.ControlSize.regular.rawValue)
         precondition(primary.intrinsicContentSize.height == height)
-        precondition(primary.layer?.cornerRadius == DesignSystem.Radius.capsule(height: height))
+        precondition(primary.layer?.cornerRadius == DesignSystem.Radius.control)
         precondition(primary.accessibilityLabel() == "Сохранить" && !disabled.isEnabled)
         guard let button = primary as? PillButton else { preconditionFailure("Expected shared button") }
+        let idleSize = button.intrinsicContentSize
         button.setLoading(true)
+        precondition(button.intrinsicContentSize == idleSize)
         precondition(!button.isEnabled)
         button.setLoading(false)
         precondition(button.isEnabled)

@@ -369,7 +369,13 @@ final class TodosScreen: ScreenView {
             var details: [String] = []
             let due = item.due
             let late = due.map { $0 < Date() } ?? false
-            if item.priority == 2 { details.append("важное") }
+            if let badge = TodoBadgeFormatter.format(
+                priority: item.priority,
+                repeatRule: item.repeatRule,
+                project: item.project
+            ) {
+                details.append(badge)
+            }
             if late { details.append("просрочено") }
             if let due { details.append(friendlyDate(due)) }
             if !details.isEmpty {

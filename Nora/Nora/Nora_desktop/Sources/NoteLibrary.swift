@@ -118,7 +118,7 @@ struct NoteLibrary: Codable {
     }
     func write(to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+        try PrivateSecretsFile.replace(JSONEncoder().encode(self), at: url)
     }
     static func read(from url: URL) throws -> NoteLibrary {
         try JSONDecoder().decode(NoteLibrary.self, from: Data(contentsOf: url))

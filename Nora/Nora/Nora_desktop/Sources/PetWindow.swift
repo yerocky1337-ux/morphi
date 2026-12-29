@@ -1715,7 +1715,7 @@ enum PetAssets {
         maskImage = maskImage.transformed(by: CGAffineTransform(scaleX: original.extent.width / maskImage.extent.width,
                                                                 y: original.extent.height / maskImage.extent.height))
         let blend = CIFilter(name: "CIBlendWithMask", parameters: [
-            kCIInputImageKey: original, kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: maskImage,
+            kCIInputImageKey: original, kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: maskImage.clampedToExtent().applyingGaussianBlur(sigma: 0.85).cropped(to: original.extent),
         ])
         guard let output = blend?.outputImage else { return nil }
         return context.createCGImage(output, from: original.extent)

@@ -13,6 +13,7 @@ final class ServicePlayer: NSObject, WKNavigationDelegate {
     static let shared = ServicePlayer()
 
     /// Состояние: играет ли, где сейчас и сколько длится (секунды; nil — плеер ещё не сказал).
+    var onStarted: (() -> Void)?
     var onState: ((_ playing: Bool, _ position: Double?, _ duration: Double?) -> Void)?
     /// Трек доиграл до конца.
     var onEnded: (() -> Void)?
@@ -290,6 +291,7 @@ final class ServicePlayer: NSObject, WKNavigationDelegate {
                 if deck.startAttempts % 2 == 0 { self.click(whenPlaying: false) }
             }
             if playing {
+                if !deck.wasPlaying { self.onStarted?() }
                 deck.wasPlaying = true
                 if let old = self.pendingRetire {
                     self.pendingRetire = nil

@@ -187,7 +187,7 @@ enum AIProviders {
 
     // MARK: Окно выбора
 
-    /// Сервис, модель, адрес и ключ. Ключ хранится в защищённом файле ~/.nora/secrets.json.
+    /// Сервис, модель, адрес и ключ. Ключ хранится в связке ключей macOS.
     @MainActor
     static func showSettings(adding: Bool = false, completion: @escaping () -> Void = {}) {
         let alert = NSAlert()
@@ -406,7 +406,7 @@ enum AIProviders {
 }
 
 /// Смена пункта в окне выбора сервиса заполняет поля.
-private final class PopupWatcher: NSObject {
+@MainActor private final class PopupWatcher: NSObject {
     let onChange: (Int) -> Void
     init(_ onChange: @escaping (Int) -> Void) { self.onChange = onChange }
     @objc func changed(_ sender: NSPopUpButton) { onChange(sender.indexOfSelectedItem) }
@@ -455,7 +455,15 @@ private final class ModelListLoader: NSObject, NSTextFieldDelegate {
         let request = generation
         task = Task.detached { [weak self] in
             let result: Result<[String], Error>
-            do { result = .success(try await AIModelDiscovery.models(for: connection)) }
+            do {
+                if !connection.key.isEmpty {
+                    try AIProviders.validateKeyDestination(URL(string: connection.address),
+                        provider: connection.provider, base: connection.address)
+                    let endpoint = try AIModelDiscovery.endpoint(for: connection)
+                    try AIProviders.validateKeyDestination(endpoint.url, provider: connection.provider, base: connection.address)
+                }
+                result = .success(try await AIModelDiscovery.models(for: connection))
+            }
             catch { result = .failure(error) }
             guard !Task.isCancelled else { return }
             // NSAlert runs its own modal run loop while the list loads.
@@ -482,15 +490,47 @@ private final class ModelListLoader: NSObject, NSTextFieldDelegate {
 
 // MARK: - Короткий вопрос к ИИ без инструментов
 
+private final class ProviderRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let origin = task.originalRequest?.url, let next = request.url,
+              AIModelDiscovery.sameOrigin(origin.absoluteString, next.absoluteString) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
+    }
+}
+
 extension AIProviders {
+    private static let keyedSession = URLSession(configuration: .ephemeral, delegate: ProviderRedirectPolicy(), delegateQueue: nil)
+
+    fileprivate static func validateKeyDestination(_ url: URL?, provider: String, base: String) throws {
+        guard let url, AIModelDiscovery.sameOrigin(base, url.absoluteString),
+              ApiKeyHostGuard.isAllowed(url: url, forProvider: provider, customBaseURL: URL(string: base)) else {
+            throw AgentError(message: "Ключ не отправлен. Проверьте адрес сервиса и HTTPS. HTTP допустим только на этом компьютере.")
+        }
+    }
+
     /// Один запрос — один текстовый ответ (для придумывания фраз). completion — в главном потоке.
     static func complete(_ prompt: String, provider: AIProvider = current,
                          completion: @escaping (Result<String, Error>) -> Void) {
         let key = key(of: provider) ?? ""
+        let base = provider.baseURL.hasSuffix("/") ? String(provider.baseURL.dropLast()) : provider.baseURL
+        let address = provider.isClaude ? "https://api.anthropic.com/v1/messages" : base + "/chat/completions"
         var request: URLRequest
+        do {
+            guard let url = URL(string: address) else { throw AgentError(message: "адрес ИИ непонятен") }
+            if !key.isEmpty {
+                try validateKeyDestination(url, provider: provider.id, base: provider.baseURL)
+            }
+            request = URLRequest(url: url)
+        } catch {
+            DispatchQueue.main.async { completion(.failure(error)) }
+            return
+        }
         let body: [String: Any]
         if provider.isClaude {
-            request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
             request.setValue(key, forHTTPHeaderField: "x-api-key")
             request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
             var message: [String: Any] = ["model": provider.effectiveModel, "max_tokens": 2000,
@@ -498,12 +538,6 @@ extension AIProviders {
             if provider.effectiveModel == NoraAgent.model { message["output_config"] = ["effort": "low"] }
             body = message
         } else {
-            let base = provider.baseURL.hasSuffix("/") ? String(provider.baseURL.dropLast()) : provider.baseURL
-            guard let url = URL(string: base + "/chat/completions") else {
-                DispatchQueue.main.async { completion(.failure(AgentError(message: "адрес ИИ непонятен"))) }
-                return
-            }
-            request = URLRequest(url: url)
             if !key.isEmpty { request.setValue("\(provider.preset?.scheme ?? "Bearer") \(key)", forHTTPHeaderField: "Authorization") }
             var plain: [String: Any] = ["model": provider.effectiveModel, "messages": [["role": "user", "content": prompt]]]
             if let effort = quickEffort(provider) { plain["reasoning_effort"] = effort }
@@ -513,7 +547,8 @@ extension AIProviders {
         request.timeoutInterval = 45
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        let session = key.isEmpty ? URLSession.shared : keyedSession
+        session.dataTask(with: request) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
             if error == nil, status == 200, !json.isEmpty, json["error"] == nil {
@@ -524,6 +559,8 @@ extension AIProviders {
             let result: Result<String, Error>
             if let error {
                 result = .failure(error)
+            } else if (300..<400).contains(status), !key.isEmpty {
+                result = .failure(AgentError(message: "Сервис перенаправил запрос на другой адрес. Ключ туда не отправлен."))
             } else if status != 200 {
                 if status == 400, !provider.isClaude, quickEffort(provider) != nil { rejectsEffort.insert(provider.effectiveModel) }
                 let detail = (json["error"] as? [String: Any])?["message"] as? String ?? "код \(status)"

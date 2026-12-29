@@ -38,6 +38,29 @@ final class Updater: NSObject {
     /// Служебно: NORA_UPDATE_FOLDER и NORA_UPDATE_TARGET — проверка установки в стороне.
     private static let env = ProcessInfo.processInfo.environment
 
+    var channel: UpdateChannel {
+        get { UpdateChannel(rawValue: UserDefaults.standard.string(forKey: "nora_update_channel") ?? "") ?? .stable }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "nora_update_channel") }
+    }
+
+    private static func router(for channel: UpdateChannel) throws -> UpdateChannelRouter {
+        // A test install must never overwrite the user's recovery copy.
+        let manager = env["NORA_UPDATE_TARGET"].map {
+            UpdateRollbackManager(rollbackRootURL: URL(fileURLWithPath: $0 + ".rollback", isDirectory: true))
+        } ?? .defaultManager()
+        return try UpdateChannelRouter(channel: channel, stableFeed: folder.appendingPathComponent("latest.json"),
+                                       betaFeed: folder.appendingPathComponent("beta.json"), rollbackManager: manager)
+    }
+
+    /// Restores the bundle on disk. Relaunch to run the restored version.
+    @MainActor @discardableResult
+    func rollbackToPreviousVersion() throws -> UpdateSnapshot {
+        guard !DeveloperPreview.isEnabled, state != .checking, !isBusy else {
+            throw AgentError(message: "Сейчас откат недоступен.")
+        }
+        return try Self.router(for: channel).rollback()
+    }
+
     static var folder: URL {
         if let custom = env["NORA_UPDATE_FOLDER"] { return URL(fileURLWithPath: custom, isDirectory: true) }
         return FileManager.default.homeDirectoryForCurrentUser
@@ -112,6 +135,7 @@ final class Updater: NSObject {
     private func check(install: Bool, manual: Bool) {
         guard !DeveloperPreview.isEnabled, state != .checking, !isBusy else { return }
         setState(.checking)
+        let selectedChannel = channel
         queue.async { [self] in
             let finish: (State, String?) -> Void = { state, toast in
                 DispatchQueue.main.async {
@@ -122,10 +146,11 @@ final class Updater: NSObject {
                     if manual, let toast { Monitor.shared.toast(toast) }
                 }
             }
-            let manifest = Self.folder.appendingPathComponent("latest.json")
+            let router: UpdateChannelRouter
             let release: Release
             do {
-                guard let available = try readManifest(manifest) else {
+                router = try Self.router(for: selectedChannel)
+                guard let available = try readManifest(router) else {
                     finish(.idle, "Манифест обновлений пока недоступен в iCloud Drive.")
                     return
                 }
@@ -135,7 +160,11 @@ final class Updater: NSObject {
                 return
             }
             let current = Bundle.main.shortVersion
-            guard Self.isNewer(release.version, than: current) else {
+            guard let installed = ChannelVersion(current), let candidate = ChannelVersion(release.version) else {
+                finish(.failed("Некорректная версия"), "Не удалось сравнить версии.")
+                return
+            }
+            guard router.accepts(candidate, current: installed) else {
                 foundUpdate = nil
                 finish(.upToDate, "У вас последняя версия, \(current)")
                 return
@@ -150,7 +179,7 @@ final class Updater: NSObject {
                 PetWindowController.live?.say("Я обновляюсь до \(release.version), сейчас вернусь! ♥")
             }
             do {
-                try installRelease(release)
+                try installRelease(release, router: router)
             } catch {
                 finish(.failed(error.localizedDescription), "Обновление не удалось: \(error.localizedDescription)")
             }
@@ -169,17 +198,23 @@ final class Updater: NSObject {
     }
 
     /// latest.json; в iCloud он может быть ещё не скачан — просим скачать и ждём немного.
-    private func readManifest(_ url: URL) throws -> Release? {
+    private func readManifest(_ router: UpdateChannelRouter) throws -> Release? {
+        let url = router.feedURL
         guard ensureDownloaded(url, timeout: 20) else { return nil }
-        guard let data = try? Data(contentsOf: url), let release = Self.decodeManifest(data) else {
+        guard let data = try? Data(contentsOf: url), let release = Self.decodeManifest(data, channel: router.channel) else {
             throw AgentError(message: "Не удалось прочитать манифест обновления.")
         }
         return release
     }
 
     static func decodeManifest(_ data: Data) -> Release? {
+        decodeManifest(data, channel: .stable)
+    }
+
+    private static func decodeManifest(_ data: Data, channel: UpdateChannel) -> Release? {
         guard let release = try? JSONDecoder().decode(Release.self, from: data),
-              release.version.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
+              let version = ChannelVersion(release.version),
+              channel == .beta || (!version.isPrerelease && !release.version.contains("+")),
               release.file == "Nora Desktop \(release.version).dmg",
               release.size.map({ $0 > 0 }) ?? true else { return nil }
         return release
@@ -215,25 +250,29 @@ final class Updater: NSObject {
         return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
     }
 
-    private func installRelease(_ release: Release) throws {
+    private func installRelease(_ release: Release, router: UpdateChannelRouter) throws {
         let dmg = Self.folder.appendingPathComponent(release.file)
         setState(.downloading(release.version))
         guard ensureDownloaded(dmg, timeout: 600) else { throw AgentError(message: "образ не скачался из iCloud") }
 
         // Подпись: образ ровно тот, что выложил владелец ключа.
         guard let key = publicKey, let signature = Data(base64Encoded: release.signature),
-              let data = try? Data(contentsOf: dmg, options: .alwaysMapped),
+              let data = try? Data(contentsOf: dmg),
               key.isValidSignature(signature, for: data) else {
             throw AgentError(message: "подпись образа не сходится — ставить не буду")
         }
 
         setState(.installing(release.version))
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("nora-update-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         var handedOff = false
         defer { if !handedOff { try? FileManager.default.removeItem(at: work) } }
+        // Mount only the verified bytes, never reopen the shared download.
+        let verified = work.appendingPathComponent("verified.dmg")
+        try data.write(to: verified, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: verified.path)
         let mount = work.appendingPathComponent("mnt").path
-        let (attached, attachLog) = run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-noautoopen",
+        let (attached, attachLog) = run("/usr/bin/hdiutil", ["attach", verified.path, "-nobrowse", "-readonly", "-noautoopen",
                                                              "-mountpoint", mount])
         guard attached == 0 else { throw AgentError(message: "образ не открылся: \(attachLog.prefix(120))") }
         defer { _ = run("/usr/bin/hdiutil", ["detach", mount, "-force"]) }
@@ -252,6 +291,13 @@ final class Updater: NSObject {
         let (copied, _) = run("/usr/bin/ditto", ["\(mount)/Nora Desktop.app", newApp.path])
         guard copied == 0, let bundle = Bundle(url: newApp), bundle.shortVersion == release.version else {
             throw AgentError(message: "в образе не та версия")
+        }
+
+        if FileManager.default.fileExists(atPath: target.path) {
+            guard let existing = Bundle(url: target) else {
+                throw AgentError(message: "Не удалось определить версию приложения для отката.")
+            }
+            _ = try router.prepareForUpdate(app: target, current: existing.shortVersion, candidate: release.version)
         }
 
         let script = work.appendingPathComponent("install.sh")
@@ -303,9 +349,9 @@ final class Updater: NSObject {
 
     /// Подпись выложенного образа сходится (nil — в папке ничего нет). Для самотеста.
     func verifyPublished() -> Bool? {
-        let manifest = Self.folder.appendingPathComponent("latest.json")
-        guard let data = try? Data(contentsOf: manifest),
-              let release = Self.decodeManifest(data) else { return nil }
+        guard let router = try? Self.router(for: channel),
+              let data = try? Data(contentsOf: router.feedURL),
+              let release = Self.decodeManifest(data, channel: router.channel) else { return nil }
         let dmg = Self.folder.appendingPathComponent(release.file)
         guard let key = publicKey, let signature = Data(base64Encoded: release.signature),
               let file = try? Data(contentsOf: dmg, options: .alwaysMapped) else { return false }

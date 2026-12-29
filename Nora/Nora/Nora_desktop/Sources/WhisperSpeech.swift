@@ -28,6 +28,10 @@ enum WhisperSpeech {
         ModelInstaller.shared.start(progress: progress, completion: completion)
     }
 
+    static func cancelDownload() {
+        ModelInstaller.shared.cancel()
+    }
+
     private final class ModelInstaller: NSObject, URLSessionDownloadDelegate {
         static let shared = ModelInstaller()
         private var session: URLSession?
@@ -54,6 +58,14 @@ enum WhisperSpeech {
                 task = session?.downloadTask(with: url)
                 task?.resume()
             } catch { completion(.failure(error)) }
+        }
+
+        func cancel() {
+            task?.cancel()
+            task = nil
+            session?.invalidateAndCancel()
+            session = nil
+            progress = 0
         }
 
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
@@ -133,7 +145,8 @@ enum WhisperSpeech {
 
             let process = Process()
             process.executableURL = cli
-            var arguments = ["--model", model.path, "--file", file.path, "--language", "ru",
+            let languageArg = SpeechLanguageStore.shared.mode.whisperLanguageArgument
+            var arguments = ["--model", model.path, "--file", file.path, "--language", languageArg,
                              "--threads", "4", "--no-prints", "--no-timestamps", "--output-txt",
                              "--output-file", output.path]
             if let prompt, !prompt.isEmpty { arguments += ["--prompt", prompt] }

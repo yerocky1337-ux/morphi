@@ -180,7 +180,7 @@ enum KeyPaste {
         alert.messageText = "Вставьте ключ"
         alert.informativeText = "Нора сама поймёт, от какого он сервиса, проверит и подключит. "
             + "Подходят ключи Claude, OpenAI, Gemini, DeepSeek, OpenRouter, Groq, Mistral, GitHub, Telegram-бота, "
-            + "Hugging Face, OpenWeather, Notion, SoundCloud (client_id:client_secret) и Resend (письма). Ключ хранится в защищённом файле ~/.nora/secrets.json."
+            + "Hugging Face, OpenWeather, Notion, SoundCloud (client_id:client_secret) и Resend (письма). Ключ хранится в связке ключей macOS."
         let box = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 52))
         let field = NSTextField(frame: NSRect(x: 0, y: 26, width: 360, height: 26))
         field.placeholderString = "Вставьте ключ сюда (⌘V)"

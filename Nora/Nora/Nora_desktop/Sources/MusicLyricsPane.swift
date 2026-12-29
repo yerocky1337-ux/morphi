@@ -220,7 +220,7 @@ final class MusicLyricsPane: NSView {
         setRate()
     }
     private func setRate() {
-        let frequency = (Monitor.shared.isPlaying && !canvas.isHidden) || canvas.animated ? 1.0/60.0 : 0.25
+        let frequency = (Monitor.shared.isPlaying && !canvas.isHidden) || canvas.animated ? (MusicStyle.lite ? 0.1 : 1.0/60.0) : 0.25
         if let timer, abs(timer.timeInterval-frequency) < 0.0001 { return }
         stopClock()
         let t = Timer(timeInterval: frequency, repeats: true) { [weak self] t in

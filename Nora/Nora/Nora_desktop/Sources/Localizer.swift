@@ -14,6 +14,7 @@ final class Localizer: NSObject {
     nonisolated static let english = "English"
 
     private let defaultsKey = "nora_language"
+    private static let catalog = try? LocalizationCatalog(bundle: .main)
     /// Текущая таблица перевода; пустая — русский.
     private(set) var table: [String: String] = [:]
     private var timer: Timer?
@@ -105,6 +106,23 @@ final class Localizer: NSObject {
     // MARK: Перевод
 
     /// Перевод строки: точное совпадение; подписи разделов в верхнем регистре сверяются без регистра.
+    func localized(_ key: String) -> String {
+        let value = translate(key)
+        guard value == key, !editing, !disabled, table[key] == nil,
+              language == Self.english || language == Self.russian,
+              let hit = Self.catalog?.localized(key, locale: language == Self.english ? "en" : "ru"),
+              WorkspaceNavigation.allowsLocalizedTitle(hit, for: key, layout: .active, translations: table)
+        else { return value }
+        return hit
+    }
+
+    func localizedPlural(_ key: String, count: Int) -> String {
+        if let template = (editing ? draft : table)[key] {
+            return template.replacingOccurrences(of: "%lld", with: String(count))
+        }
+        return Self.catalog?.localizedPlural(key, count: count, locale: language == Self.english ? "en" : "ru") ?? key
+    }
+
     func translate(_ original: String) -> String {
         let active = editing ? draft : table
         guard !active.isEmpty, !original.isEmpty else { return original }
@@ -254,7 +272,7 @@ final class Localizer: NSObject {
         return NSAttributedString(string: text, attributes: current.attributes(at: 0, effectiveRange: nil))
     }
 
-    private enum Keys {
+    @MainActor private enum Keys {
         static var text = 0
         static var placeholder = 0
         static var toolTip = 0

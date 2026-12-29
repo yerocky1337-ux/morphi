@@ -138,10 +138,14 @@ final class RoomAudioView: NSView {
 
     private func show(_ fresh: HomeAudio) {
         data = fresh
-        let online = fresh.speakers.filter(\.online).count
+        let connected = fresh.speakers.filter(\.online)
+        let online = connected.count
+        let together = Dictionary(grouping: connected.compactMap(\.stream).filter { !$0.isEmpty }, by: { $0 })
+            .filter { $0.value.count > 1 }.sorted { $0.key < $1.key }
+        let detail = together.map { " · \($0.key): \($0.value.count) кол." }.joined()
         let count = fresh.speakers.count
         setNote(count == 0 ? "Укажите колонки в файле data/rooms.json на сервере." :
-            (Monitor.isDemo ? "Демо" : "Snapcast")+" · В сети \(online) из \(count)")
+            (Monitor.isDemo ? "Демо" : "Snapcast")+" · В сети \(online) из \(count)" + detail)
         if speakers.map(\.speakerID) != fresh.speakers.map(\.id) {
             speakers.forEach { $0.removeFromSuperview() }
             speakers = fresh.speakers.map { item in

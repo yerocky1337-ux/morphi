@@ -30,7 +30,7 @@ enum Instrument {
     /// Подсветка строки под курсором.
     static var hover: NSColor { Theme.veil(Theme.isLight ? 0.085 : 0.062) }
     /// Выбранная строка.
-    static var selection: NSColor { Theme.selectionTint(Theme.isLight ? 0.11 : 0.16) }
+    static var selection: NSColor { Theme.rowSelection }
 
     // MARK: Линии
 
@@ -52,10 +52,7 @@ enum Instrument {
         Theme.accent
     }
     /// Подтверждение: «курс получен», «готово».
-    static var green: NSColor {
-        Theme.isLight ? NSColor(srgbRed: 0.10, green: 0.52, blue: 0.33, alpha: 1)
-                      : NSColor(srgbRed: 0.42, green: 0.82, blue: 0.60, alpha: 1)
-    }
+    static var green: NSColor { Theme.good }
 
     // MARK: Табло
 
@@ -446,7 +443,7 @@ final class InstrumentButton: NSButton {
     /// `key` — главное действие: сигнальный цвет и подсвеченная рамка.
     init(_ title: String, key: Bool = false, height: CGFloat = 30) {
         self.key = key
-        fill = key ? Theme.selectionTint(0.10) : Theme.veil(0.04)
+        fill = (key ? DesignSystem.ButtonRole.primary : .secondary).colors(light: Theme.isLight).fill
         controlHeight = max(DesignSystem.workspaceTarget, height)
         super.init(frame: .zero)
         self.title = title
@@ -459,14 +456,16 @@ final class InstrumentButton: NSButton {
         setAccessibilityLabel(title)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        layer?.cornerRadius = 8
+        toolTip = title
+        focusRingType = .exterior
+        layer?.cornerRadius = DesignSystem.Radius.control
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
-        layer?.borderColor = (key ? Instrument.amber.withAlphaComponent(0.55) : Instrument.rule).cgColor
+        layer?.borderColor = (key ? Theme.accent : Theme.textMuted).cgColor
         layer?.backgroundColor = fill.cgColor
         attributedTitle = NSAttributedString(string: title, attributes: [
             .font: Theme.text(12, .semibold),
-            .foregroundColor: key ? Instrument.amber : Instrument.inkDim,
+            .foregroundColor: key ? Theme.accentInk : Theme.text,
             .kern: 0,
         ])
         heightAnchor.constraint(equalToConstant: controlHeight).isActive = true
@@ -494,9 +493,9 @@ final class InstrumentButton: NSButton {
         hovering = on
         CATransaction.begin()
         CATransaction.setAnimationDuration(Motion.off ? 0 : 0.09)
-        layer?.backgroundColor = (on ? (key ? Instrument.amber.withAlphaComponent(0.18) : Instrument.hover) : fill).cgColor
-        layer?.borderColor = (key ? Instrument.amber.withAlphaComponent(on ? 0.85 : 0.55)
-                                 : (on ? Theme.accent.withAlphaComponent(0.5) : Instrument.rule)).cgColor
+        let role: DesignSystem.ButtonRole = key ? .primary : .secondary
+        layer?.backgroundColor = role.colors(light: Theme.isLight, hovered: on).fill.cgColor
+        layer?.borderColor = (key || on ? Theme.accent : Theme.textMuted).cgColor
         CATransaction.commit()
     }
 
@@ -701,7 +700,7 @@ final class Readout: NSView {
 enum Motion {
 
     /// Человек включил «Уменьшить движение» — анимаций нет, изменения мгновенные.
-    static var off: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var off: Bool { DesignSystem.reduceMotion }
 
     /// Плавное изменение свойств вида (прозрачность, ширина и т. п.).
     static func run(_ duration: TimeInterval, _ changes: @escaping () -> Void) {

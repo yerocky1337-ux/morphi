@@ -103,12 +103,10 @@ try AIUsageReader.recordNoraRequest(model: "other-model", usage: nil, at: now, h
 
 let actual = AIUsageReader.read(home: home, now: now)
 let dashboard = actual.dashboard(period: .today, now: now, calendar: calendar)
-let expectedCostParts: [Double] = [
-    54.0 * 2, 25.0 * 4, 36.0 * 0.1, 5.0 * 3,
-    10.0, 8.0 * 3, 20.0 * 0.2,
-    1000.0 * 2, 500.0 * 4, 100.0 * 0.1,
-]
-let expectedCost = expectedCostParts.reduce(0, +) / 1_000_000
+let costA: Double = 54.0 * 2 + 25.0 * 4 + 36.0 * 0.1 + 5.0 * 3
+let costB: Double = 10.0 + 8.0 * 3 + 20.0 * 0.2
+let costC: Double = 1000.0 * 2 + 500.0 * 4 + 100.0 * 0.1
+let expectedCost: Double = (costA + costB + costC) / 1_000_000
 precondition(dashboard.current.tokens == 1_784 && dashboard.current.tokensIncomplete)
 precondition(dashboard.current.input == 1_246 && dashboard.current.output == 538)
 precondition(dashboard.current.requests == 6 && !dashboard.current.requestsIncomplete)

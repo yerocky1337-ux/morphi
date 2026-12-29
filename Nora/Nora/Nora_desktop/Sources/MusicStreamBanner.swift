@@ -38,7 +38,7 @@ final class MusicStreamBanner: NSButton {
     }()
 
     private func prepare() {
-        guard Self.image == nil else { return }
+        guard !MusicStyle.lite, Self.image == nil else { return }
         if Monitor.isDemo, ProcessInfo.processInfo.environment["NORA_MUSIC_SHOTS"] != nil {
             if let pixels = Self.pixels { Self.image = NSImage(cgImage:pixels,size:.zero) }
             return
@@ -92,7 +92,7 @@ final class MusicStreamBanner: NSButton {
         let w = bounds.width, h = bounds.height
         guard w > 0 && h > 10 else { return }
         NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16).addClip()
-        if let image = Self.image {
+        if !MusicStyle.lite, let image = Self.image {
             image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         } else {
             NSGradient(colors:[MusicStyle.rgb(0xFEEAF0),MusicStyle.rgb(0xFECED9)])?.draw(in:bounds,angle:0)

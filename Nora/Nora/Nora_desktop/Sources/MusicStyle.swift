@@ -1,15 +1,31 @@
 import AppKit
 
 enum MusicStyle {
+    private static let modestHardware = ProcessInfo.processInfo.activeProcessorCount <= 2
+        || ProcessInfo.processInfo.physicalMemory <= 4 * 1024 * 1024 * 1024
+    static var lite: Bool {
+        Motion.off || modestHardware || ProcessInfo.processInfo.isLowPowerModeEnabled
+            || UserDefaults.standard.bool(forKey: "nora_music_lite")
+    }
     static let rose = NSColor(srgbRed: 1, green: 0.175, blue: 0.365, alpha: 1)
     static var dark: Bool { !Theme.isLight }
-    static var accent: NSColor { dark ? rose : NSColor(srgbRed: 0.79, green: 0.022, blue: 0.275, alpha: 1) }
-    static var surface: NSColor { dark ? rgb(0x171518) : rgb(0xF9F6F7) }
-    static var background: NSColor { dark ? rgb(0x0F0D10) : rgb(0xEBE8EB) }
-    static var chrome: NSColor { dark ? rgb(0x2C292D) : rgb(0xFCFAFC) }
+    static var accent: NSColor { Theme.accent }
+    static var surface: NSColor { Theme.card }
+    static let palettes = ["Как в Норе", "Графит", "Жемчуг", "Хвоя", "Слива"]
+    static var paletteIndex: Int { UserDefaults.standard.integer(forKey:"nora_music_palette") }
+    static var background: NSColor {
+        switch paletteIndex {
+        case 1: return rgb(0x202127)
+        case 2: return rgb(0xF5F2ED)
+        case 3: return rgb(dark ? 0x102921 : 0xDBECE2)
+        case 4: return rgb(dark ? 0x27182D : 0xEFE2F3)
+        default: return dark ? rgb(0x0F0D10) : rgb(0xEBE8EB)
+        }
+    }
+    static var chrome: NSColor { Theme.cardStrong }
     static var dock: NSColor { dark ? rgb(0x2A2529) : rgb(0xF4EEF1) }
-    static var ink: NSColor { dark ? rgb(0xFBF6F8) : rgb(0x1B161A) }
-    static var secondary: NSColor { dark ? rgb(0xBEB6BA) : rgb(0x655960) }
+    static var ink: NSColor { Theme.text }
+    static var secondary: NSColor { Theme.textMuted }
     static func rgb(_ hex: Int) -> NSColor {
         .init(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255,
               blue: CGFloat(hex & 255) / 255, alpha: 1)
@@ -19,6 +35,7 @@ enum MusicStyle {
     /// arrangement of regions in the artwork without a live, full-size blur.
     static func palette(of image: NSImage?) -> [NSColor] {
         let fallback = [rgb(0xAD3153), rgb(0x643AB6), rgb(0xE96A37)]
+        if lite { return fallback }
         var data = [UInt8](repeating: 0, count: 16*16*4)
         guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return fallback }
         data.withUnsafeMutableBytes { p in
@@ -49,7 +66,7 @@ enum MusicStyle {
     static func backdrop(in bounds: CGRect, colors: [NSColor]) {
         rgb(0x09070B).setFill()
         bounds.fill()
-        guard colors.count >= 3, bounds.width > 0 else { return }
+        guard !lite, colors.count >= 3, bounds.width > 0 else { return }
         let glows: [(Int, CGFloat, CGFloat, CGFloat, CGFloat)] = [
             (0, 0.36, 0.08, 0.65, 0.75), (1, 0.08, 0.88, 0.53, 0.53), (2, 0.81, 0.83, 0.46, 0.66)
         ]
@@ -122,24 +139,26 @@ final class MusicButton: NSButton {
     override func draw(_ dirty: NSRect) {
         let solid = style == .accent
         let glass = style == .glass
-        let content = color ?? (selected && !solid ? MusicStyle.accent : solid || glass ? .white : MusicStyle.ink)
-        let ink = content.withAlphaComponent(isEnabled ? 1 : 0.38)
+        let role: DesignSystem.ButtonRole = solid ? .primary : selected ? .selected :
+            (style == .flat || glass ? .ghost : .secondary)
+        let paint = role.colors(light: Theme.isLight, hovered: hovered && isEnabled, down: isEnabled && isHighlighted)
+        let content = solid ? paint.ink : color ?? (glass && !selected ? .white : paint.ink)
+        let ink = content.withAlphaComponent(isEnabled ? 1 : 0.45)
         let box = bounds.insetBy(dx: 2, dy: 2)
-        let radius = style == .tile ? 9 : box.height * 0.5
+        let radius = min(DesignSystem.Radius.control, box.height / 2)
         let path = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
-        let pressed = isEnabled && isHighlighted
-        let lift = pressed ? 0.18 : hovered && isEnabled ? 0.09 : 0
-        if solid {
-            MusicStyle.rose.withAlphaComponent(!isEnabled ? 0.45 : pressed ? 0.72 : 1).setFill()
-        } else if glass {
-            NSColor.white.withAlphaComponent(0.115 + lift).setFill()
-        } else if style == .tile {
-            (MusicStyle.chrome.blended(withFraction: lift, of: MusicStyle.ink) ?? MusicStyle.chrome).setFill()
+        if glass && !selected {
+            NSColor.black.withAlphaComponent(Glass.prefersSolid ? 1 : isHighlighted ? 0.8 : hovered ? 0.7 : 0.6).setFill()
         } else {
-            MusicStyle.ink.withAlphaComponent((style == .flat ? 0 : 0.074) + lift).setFill()
+            paint.fill.setFill()
         }
         path.fill()
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        if selected {
+            ink.setStroke()
+            path.lineWidth = 2
+            path.stroke()
+        }
+        let font = NSFont.systemFont(ofSize: 13, weight: selected ? .semibold : .medium)
         let text = caption as NSString
         let attrs: [NSAttributedString.Key:Any] = [.font: font, .foregroundColor: ink]
         let labelWidth = ceil(text.size(withAttributes: attrs).width)
@@ -176,6 +195,7 @@ final class MusicButton: NSButton {
 }
 
 final class MusicArtworkTile: NSView {
+    var artworkRequest = UUID()
     var image: NSImage? { didSet { needsDisplay = true } }
     var tiles: [Int:NSImage] = [:]
     var radius: CGFloat = 9

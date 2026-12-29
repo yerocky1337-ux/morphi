@@ -517,8 +517,16 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
             if let button = rowButtons[note.id] { updateNoteRow(button, note: note) }
         }
     }
+    private var readOnly: Bool { demo == nil && Monitor.shared.notesReadOnly }
+
+    private func canChangeLibrary() -> Bool {
+        guard readOnly else { return true }
+        Monitor.shared.toast("Хранилище недоступно. Заметки открыты только для чтения.")
+        return false
+    }
+
     private func updateControls() {
-        let editable = current != nil && current?.deleted == nil
+        let editable = !readOnly && current != nil && current?.deleted == nil
         editor.isEditable = editable
         editor.isSelectable = current != nil
         inboxItem.isEnabled = editable
@@ -526,7 +534,8 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         todoItem.isEnabled = editable && current?.text.isEmpty == false
         pin.isEnabled = editable
         pin.title = current?.pinned == true ? "Открепить" : "Закрепить"
-        delete.isEnabled = current != nil
+        delete.isEnabled = !readOnly && current != nil
+        restore.isEnabled = !readOnly
         delete.title = current?.deleted == nil ? "В корзину" : "Удалить навсегда…"
         restore.isHidden = current?.deleted == nil
         moveFolder.isEnabled = editable
@@ -536,11 +545,17 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         documentControls.forEach { $0.isEnabled = current != nil }
         formatBar?.isHidden = !editable
         empty.isHidden = current != nil
-        stats.isHidden = current == nil
+        stats.isHidden = current == nil && !readOnly
+        if readOnly {
+            stats.stringValue = "Только чтение"
+            stats.toolTip = Monitor.shared.noteSaveError
+            return
+        }
         let text = editor.string
         if pistachio {
             stats.toolTip = "\(text.split(whereSeparator: { $0.isWhitespace }).count) слов · \(text.count) знаков"
             if current?.deleted != nil { stats.stringValue = "В корзине" }
+            else if demo != nil || Monitor.isDemo { stats.stringValue = "Демо · без записи" }
             else if Monitor.shared.noteSaveError != nil { stats.stringValue = "Не удалось сохранить" }
             else if let date = current?.modified {
                 stats.stringValue = Calendar.current.isDateInToday(date)
@@ -549,10 +564,10 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
             return
         }
         stats.stringValue = "\(text.split(whereSeparator: { $0.isWhitespace }).count) слов · \(text.count) знаков"
-            + (current?.deleted != nil ? " · В корзине" : (Monitor.shared.noteSaveError == nil ? " · Сохранено на этом Mac" : " · Не удалось сохранить"))
+            + (current?.deleted != nil ? " · В корзине" : (demo != nil || Monitor.isDemo ? " · Демо · без записи" : Monitor.shared.noteSaveError == nil ? " · Сохранено на этом Mac" : " · Не удалось сохранить"))
     }
     func textDidChange(_ notification: Notification) {
-        guard !loading, let note = current, note.deleted == nil else { return }
+        guard !readOnly, !loading, let note = current, note.deleted == nil else { return }
         guard let rich = try? editor.attributedString().data(from: NSRange(location: 0, length: editor.textStorage?.length ?? 0),
                                                      documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd]) else {
             stats.stringValue = pistachio ? "Не удалось сохранить" : "Изменения не сохранены: не удалось записать форматирование."
@@ -597,6 +612,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         rebuildList(); open(visible.first?.id)
     }
     @objc func newNote() {
+        guard canChangeLibrary() else { return }
         guard demo == nil else { return }
         Monitor.shared.addEmptyNote()
         guard let note = Monitor.shared.noteDocuments.first(where: { $0.deleted == nil }) else { return }
@@ -607,8 +623,9 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         window?.makeFirstResponder(editor)
     }
     @objc private func newNoteFromTemplate(_ sender: NSMenuItem) {
+        guard canChangeLibrary() else { return }
         guard demo == nil, let templateID = sender.representedObject as? String else { return }
-        let id = Monitor.shared.addNote(text: NoteTemplates.text(for: templateID))
+        guard let id = Monitor.shared.addNote(text: NoteTemplates.text(for: templateID)) else { return }
         if filter.hasPrefix("folder:") { Monitor.shared.setNoteFolder(id, folder: String(filter.dropFirst(7))) }
         else { filter = "all" }
         search.stringValue = ""
@@ -643,6 +660,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
     }
 
     @objc private func newFolder() {
+        guard canChangeLibrary() else { return }
         let alert = NSAlert()
         alert.messageText = "Новая папка"
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 26))
@@ -661,6 +679,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
     @objc private func importLink() { ReadingImport.link() }
 
     @objc private func newSmart() {
+        guard canChangeLibrary() else { return }
         guard demo == nil else { return }
         let dialog = NSAlert()
         dialog.messageText = "Умная папка"
@@ -700,6 +719,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
     }
 
     @objc private func removeFolder() {
+        guard canChangeLibrary() else { return }
         if filter.hasPrefix("smart:"), let id = UUID(uuidString: String(filter.dropFirst(6))) {
             guard Monitor.shared.changeNoteLibrary({ $0.removeSmart(id); return true }) else { return }
             filter = "all"
@@ -715,6 +735,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         reloadFolders(); rebuildList()
     }
     @objc private func moveNote() {
+        guard canChangeLibrary() else { return }
         guard let id = selectedID else { return }
         let folder = moveFolder.selectedItem?.representedObject as? String ?? ""
         Monitor.shared.setNoteFolder(id, folder: folder.isEmpty ? nil : folder)
@@ -722,6 +743,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         if !visible.contains(where: { $0.id == id }) { open(visible.first?.id) }
     }
     @objc private func togglePin() {
+        guard canChangeLibrary() else { return }
         guard let note = current else { return }
         Monitor.shared.setNotePinned(note.id, pinned: !note.pinned)
         rebuildList()
@@ -729,6 +751,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         else { open(visible.first?.id) }
     }
     @objc private func deleteNote() {
+        guard canChangeLibrary() else { return }
         guard let note = current, demo == nil else { return }
         if note.deleted != nil {
             let alert = NSAlert()
@@ -743,6 +766,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         rebuildList(); open(visible.first?.id)
     }
     @objc private func restoreNote() {
+        guard canChangeLibrary() else { return }
         guard let id = selectedID else { return }
         Monitor.shared.restoreNote(id)
         rebuildList(); open(visible.first?.id)
@@ -773,6 +797,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
     @objc private func bold() { toggleTrait(.boldFontMask) }
     @objc private func italic() { toggleTrait(.italicFontMask) }
     private func toggleTrait(_ trait: NSFontTraitMask) {
+        guard editor.isEditable else { return }
         let range = editor.selectedRange()
         let manager = NSFontManager.shared
         let base = editor.typingAttributes[.font] as? NSFont ?? Theme.text(15)
@@ -798,6 +823,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         textDidChange(Notification(name: NSText.didChangeNotification, object: editor))
     }
     @objc private func applyStyle(_ sender: NSMenuItem) {
+        guard editor.isEditable else { return }
         let fonts = [Theme.text(25, .semibold), Theme.text(19, .semibold), Theme.text(15), Theme.mono(14)]
         let range = editor.selectedRange()
         if range.length == 0 { editor.typingAttributes[.font] = fonts[sender.tag] }
@@ -810,6 +836,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         persistFormatting()
     }
     private func listPrefix(_ prefix: String, toggle: Bool = false) {
+        guard editor.isEditable else { return }
         let text = editor.string as NSString
         let range = text.lineRange(for: editor.selectedRange())
         // Keep links, bold spans and attachments when adding a marker to several paragraphs.
@@ -846,6 +873,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
     @objc private func bullets() { listPrefix("• ") }
     @objc private func numbered() { listPrefix("1. ") }
     @objc private func table() {
+        guard editor.isEditable else { return }
         let table = NSTextTable()
         table.numberOfColumns = 2
         let text = NSMutableAttributedString(string: "")
@@ -864,6 +892,7 @@ final class NotesScreen: ScreenView, NSTextViewDelegate, NSMenuDelegate {
         persistFormatting()
     }
     @objc private func attach() {
+        guard editor.isEditable else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
@@ -977,6 +1006,7 @@ private extension NotesScreen {
     @objc func quote() { listPrefix("▎ ") }
 
     @objc func insertLink() {
+        guard editor.isEditable else { return }
         guard let note = current, note.deleted == nil, !AppLock.shared.isLocked, let window else { return }
         let range = editor.selectedRange()
         let prompt = NSAlert()
@@ -1068,7 +1098,7 @@ extension NotesScreen {
         guard Monitor.isDemo, InterfaceLayout.active == .pistachio else { return false }
         let notes = NotesScreen()
         notes.newNote()
-        guard let id = notes.current?.id, notes.editor.isEditable, notes.editor.string.isEmpty else { return false }
+        guard notes.stats.stringValue == "Демо · без записи", let id = notes.current?.id, notes.editor.isEditable, notes.editor.string.isEmpty else { return false }
         let initial = "Макет 🟢\nПозвонить\nЦитата"
         notes.editor.textStorage?.setAttributedString(notes.styledNote(initial))
         notes.textDidChange(Notification(name: NSText.didChangeNotification, object: notes.editor))

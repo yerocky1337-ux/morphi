@@ -26,16 +26,24 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
     @objc private func updateIcon() {
         guard let button = item?.button else { return }
         let m = Monitor.shared
-        let now: (String, String)
-        if AppLock.shared.isLocked { now = ("lock", "Нора заблокирована") }
-        else if m.isListening || m.isComposerDictating { now = ("waveform", "Нора слушает") }
-        else if m.agentRunning { now = ("ellipsis.bubble", "Нора думает") }
-        else if m.timers.contains(where: { $0.running }) { now = ("timer", "Таймер запущен") }
-        else if m.quietMode { now = ("moon", "Не беспокоить") }
-        else { now = ("sparkles", "Нора") }
-        guard button.toolTip != now.1 else { return }
-        button.image = NSImage(compatSymbol: now.0, accessibilityDescription: now.1)
-        button.toolTip = now.1
+        let activeTimer = m.timers.first(where: { $0.running })
+        let snapshot = MenuBarSnapshot(
+            isLocked: AppLock.shared.isLocked,
+            isListening: m.isListening || m.isComposerDictating,
+            isMicMuted: MicMute.isAvailable && MicMute.isMuted,
+            isThinking: m.agentRunning,
+            isQuietMode: m.quietMode,
+            activeTimerRemainingSeconds: activeTimer.map { max(0, Int($0.remaining.rounded(.up))) },
+            activeTimerLabel: activeTimer?.title,
+            modelProviderName: "",
+            modelName: "",
+            modelReady: true
+        )
+        let presentation = MenuBarStatusFormatter.present(snapshot)
+        button.title = presentation.compactTitle
+        guard button.toolTip != presentation.toolTip else { return }
+        button.image = NSImage(compatSymbol: presentation.symbolName, accessibilityDescription: presentation.toolTip)
+        button.toolTip = presentation.toolTip
     }
 
     private func install() {
@@ -189,7 +197,7 @@ enum Hotkeys {
     }()
 
     enum Action: String, CaseIterable {
-        case playPause, next, previous, volumeUp, volumeDown, wave, mute, focus, screenshot, history, capture, selection, recognize, clipboard, scenario
+        case playPause, next, previous, volumeUp, volumeDown, wave, mute, focus, screenshot, history, capture, selection, recognize, clipboard, scenario, dictation
 
         var title: String {
             switch self {
@@ -208,6 +216,7 @@ enum Hotkeys {
             case .recognize: return "Текст с экрана"
             case .clipboard: return "Последние копирования"
             case .scenario: return "Выбор сценария"
+            case .dictation: return "Диктовка в активное приложение"
             }
         }
 
@@ -229,6 +238,7 @@ enum Hotkeys {
             case .recognize: return 12
             case .clipboard: return 13
             case .scenario: return nil
+            case .dictation: return nil
             }
         }
 
@@ -250,6 +260,11 @@ enum Hotkeys {
             case .recognize: DispatchQueue.main.async { CapturePanel.shared.capture() }
             case .scenario: DispatchQueue.main.async { DeskRules.shared.pick() }
             case .clipboard: DispatchQueue.main.async { CapturePanel.shared.recent() }
+            case .dictation:
+                DispatchQueue.main.async {
+                    guard DictationSettingsStore.current.enabled else { return }
+                    DictationOverlayController.shared.presentRecording()
+                }
             }
         }
     }

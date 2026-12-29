@@ -3,6 +3,7 @@ import AVKit
 import WebKit
 import UniformTypeIdentifiers
 
+@MainActor
 final class NoraStudioWindow: NSWindowController, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private static var current: NoraStudioWindow?
     static func show() {
@@ -259,7 +260,7 @@ final class NoraStudioWindow: NSWindowController, NSWindowDelegate, WKNavigation
             return
         }
         catalogTask = network.dataTask(with: request) { [weak self] data, response, error in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.catalogOperation == operation else { return }
                 guard error == nil, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                       let data, let result = GeminiStudioProtocol.modelPage(data) else {
@@ -351,7 +352,7 @@ final class NoraStudioWindow: NSWindowController, NSWindowDelegate, WKNavigation
         operation = id
         status.stringValue = "Создаю… Это может занять несколько минут."
         task = network.dataTask(with: request) { [weak self] data, response, error in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.operation == id else { return }
                 guard error == nil, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                       let data, let result = GeminiStudioProtocol.output(data, kind: kind) else {
@@ -374,7 +375,7 @@ final class NoraStudioWindow: NSWindowController, NSWindowDelegate, WKNavigation
             return
         }
         task = network.dataTask(with: request) { [weak self] data, response, error in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.operation == id else { return }
                 guard error == nil, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                       let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -392,7 +393,7 @@ final class NoraStudioWindow: NSWindowController, NSWindowDelegate, WKNavigation
     }
     private func download(_ request: URLRequest, id: UUID) {
         task = network.dataTask(with: request) { [weak self] data, response, error in
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.operation == id else { return }
                 guard error == nil, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                       let data, data.count <= GeminiStudioProtocol.maxResponse else { self.status.stringValue = "Не удалось скачать видео или файл слишком велик."; return }

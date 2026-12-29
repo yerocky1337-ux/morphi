@@ -54,7 +54,7 @@ struct ChatAttachment {
 
     /// Длина аудио и видео: «3:21».
     private var duration: String? {
-        guard kind == .audio || kind == .video else { return nil }
+        guard kind == .audio || kind == .video, ImportLimits.accepts(url, maxBytes: ImportLimits.media) else { return nil }
         let seconds = CMTimeGetSeconds(AVURLAsset(url: url).duration)
         guard seconds.isFinite, seconds > 0 else { return nil }
         return String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
@@ -77,11 +77,20 @@ struct ChatAttachment {
         let limit = 15_000
         switch kind {
         case .text:
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            guard let data = ImportLimits.read(url, maxBytes: ImportLimits.text),
+                  let text = String(data: data, encoding: .utf8) else { return nil }
             return String(text.prefix(limit))
         case .pdf:
-            guard let text = PDFDocument(url: url)?.string, !text.isEmpty else { return nil }
-            return String(text.prefix(limit))
+            guard let data = ImportLimits.read(url, maxBytes: ImportLimits.document),
+                  let pdf = PDFDocument(data: data) else { return nil }
+            var text = ""
+            for index in 0..<min(pdf.pageCount, 500) {
+                if text.count >= limit { break }
+                if let page = pdf.page(at: index)?.string {
+                    text += page.prefix(limit - text.count)
+                }
+            }
+            return text.isEmpty ? nil : text
         default:
             return nil
         }
@@ -91,8 +100,10 @@ struct ChatAttachment {
     var picture: NSImage? {
         switch kind {
         case .image:
-            return NSImage(contentsOf: url)
+            guard let data = ImportLimits.read(url, maxBytes: ImportLimits.document) else { return nil }
+            return NSImage(data: data)
         case .video:
+            guard ImportLimits.accepts(url, maxBytes: ImportLimits.media) else { return nil }
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.appliesPreferredTrackTransform = true
             let position = (try? generator.copyCGImage(at: CMTime(seconds: 1, preferredTimescale: 600), actualTime: nil))

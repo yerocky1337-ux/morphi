@@ -9,10 +9,23 @@ import { createPetEffects } from './pet-effects.js';
 import { bindPetEyes, pointPetEyes, bindPetLids, restorePetLids, closePetLids } from './pet-gaze.js';
 
 const MODELS = {
+  'pet3d-mocha': 'models/Mocha.glb',
+  'pet3d-neya': 'models/Neya.glb',
+  'pet3d-ember': 'models/Ember.glb',
+  'pet3d-snow': 'models/Snow.glb',
+  'pet3d-chestnut': 'models/Chestnut.glb',
   'pet3d-luna': 'models/Luna.glb',
   'pet3d-bear': 'models/PolarBear_Pet.glb',
   'pet3d-pixel': 'models/Pixel.glb',
   'pet3d-cat': 'models/Cat_Pet.glb',
+};
+
+const idleExtras = {
+  'pet3d-mocha': ['Stretch', 'Yawn', 'Munch'],
+  'pet3d-neya': ['Gill_Flare'],
+  'pet3d-ember': ['Wing_Stretch', 'Sneeze_Spark'],
+  'pet3d-snow': ['Wave_Flipper'],
+  'pet3d-chestnut': ['Curl_Ball', 'Unroll'],
 };
 
 const canvas = document.getElementById('stage');
@@ -65,6 +78,7 @@ let mixer = null;
 let actions = {};
 let clips = [];
 let lunaWing = null;
+let emberFire = null;
 let baseAction = null;   // Idle / Sleep
 let currentAction = null;
 let currentName = '';
@@ -79,7 +93,7 @@ const earOffset = new THREE.Quaternion();
 const earAxis = new THREE.Vector3(0, 0, 1);
 const morphMeshes = { open: [], smile: [] };
 const furColors = new Map();
-const furMaterialNames = new Set(['PolarBear_Body', 'Cat_Body', 'Paw_White', 'Cat_Tail', 'Cat_Tail_Ring']);
+const furMaterialNames = new Set(['BodyCoat', 'PolarBear_Body', 'Cat_Body', 'Paw_White', 'Cat_Tail', 'Cat_Tail_Ring']);
 
 let gazeTarget = { x: 0, y: 0 };
 const gaze = { x: 0, y: 0 };
@@ -263,10 +277,17 @@ function moodBase() {
   return 'Idle';
 }
 
-function applyGaze(dt) {
+const glance = { x: 0, y: 0, next: 0 };
+function applyGaze(dt, explore) {
+  if (explore && animatedTime >= glance.next) {
+    glance.next = animatedTime + 1.4 + Math.random() * 2.2;
+    glance.x = (Math.random() - .5) * .32;
+    glance.y = (Math.random() - .5) * .21;
+  }
+  const weight = explore ? Math.max(0, 1 - Math.hypot(gazeTarget.x, gazeTarget.y)) : 0;
   const ease = 1 - Math.exp(-dt * 11);
-  gaze.x += (gazeTarget.x - gaze.x) * ease;
-  gaze.y += (gazeTarget.y - gaze.y) * ease;
+  gaze.x += (gazeTarget.x + glance.x * weight - gaze.x) * ease;
+  gaze.y += (gazeTarget.y + glance.y * weight - gaze.y) * ease;
   const awake = mood !== 'sleeping';
   pointPetEyes(eyes, awake ? gaze.x : 0, awake ? gaze.y : 0);
 }
@@ -348,6 +369,10 @@ function frame() {
   restorePetLids(eyelids);
   if (mixer) mixer.update(dt);
   // Сила свечения крыльев из Blender синхронизирована с кадрами Motion.
+  if (emberFire) {
+    const pulse = reduceMotion.matches ? 0 : 0.19 * Math.sin(time * 1.85);
+    emberFire.emissiveIntensity = mood === 'sleeping' ? 0 : 0.82 + pulse;
+  }
   if (lunaWing && baseAction) {
     const frame = Math.max(0, Math.round(baseAction.time * 30) - 1);
     lunaWing.emissiveIntensity = mood === 'sleeping' ? 0 : lunaWing.userData.glow[frame] ?? 0;
@@ -388,7 +413,10 @@ function frame() {
       nextBlink = Math.max(nextBlink, time + 2.5);
       const gestures = ['Nod', 'Happy_Jump', 'Look_Around', 'Blink_Twice'];
       if (!lessMotion) {
-        if (pixel) {
+        if (idleExtras[modelKey]) {
+          const choices = ['Nod', 'Look_Around', 'Wink', ...idleExtras[modelKey]];
+          gesture(choices[Math.floor(Math.random() * choices.length)]);
+        } else if (pixel) {
           const pixelGestures = [...gestures, 'Wave', 'Wink', 'Stretch', 'Squint'];
           gesture(pixelGestures[Math.floor(Math.random() * pixelGestures.length)]);
         } else if (Math.random() < 0.45) earFlick = { time, side: Math.random() < 0.5 ? 'L' : 'R' };
@@ -397,20 +425,28 @@ function frame() {
     } else if (time >= nextBlink && !oneShotUntil && currentName === 'Idle' && !dragging && !held) {
       nextBlink = time + 3.5 + Math.random() * 3;
       if (!lessMotion) {
-        if (!pixel && idle && Math.random() < 0.35) {
+        if (idleExtras[modelKey] && idle) {
+          // Keep the breathing clip running while the lids move.
+          eyelidPulse = { time, together: true, repeat: Math.random() < .18 };
+        } else if (!pixel && idle && Math.random() < 0.35) {
           leftFirst = !leftFirst;
           eyelidPulse = { time, leftFirst };
         } else if (conversation !== 'thinking') gesture('Blink', 0.1);
       }
     }
-    applyGaze(dt);
+    applyGaze(dt, idle && !lessMotion && !!idleExtras[modelKey]);
     const sleep = mood === 'sleeping' ? 1 : 0;
     sleepLidWeight = lessMotion ? sleep : THREE.MathUtils.damp(sleepLidWeight, sleep, 16, dt);
     if (Math.abs(sleepLidWeight - sleep) < 0.01) sleepLidWeight = sleep;
     const elapsed = eyelidPulse ? time - eyelidPulse.time : 0;
-    if (elapsed >= 0.44) eyelidPulse = null;
+    if (elapsed >= (eyelidPulse?.repeat ? .58 : .44)) eyelidPulse = null;
     const lidWeights = [0, 1].map(side => {
       if (!eyelidPulse || !idle || lessMotion) return sleepLidWeight;
+      if (eyelidPulse.together) {
+        const t = elapsed - (eyelidPulse.repeat && elapsed >= .32 ? .32 : 0);
+        const lid = t < .085 ? t / .085 : Math.max(0, 1 - (t - .085) / .155);
+        return Math.max(sleepLidWeight, lid * lid * (3 - 2 * lid));
+      }
       const delay = (side === 0) === eyelidPulse.leftFirst ? 0 : 0.14;
       const progress = THREE.MathUtils.clamp((elapsed - delay) / 0.24, 0, 1);
       return Math.max(sleepLidWeight, Math.sin(progress * Math.PI) ** 2);
@@ -458,9 +494,18 @@ function frame() {
 }
 
 
+// Supersample small silhouettes without multiplying the cost of large windows.
+function updateDensity(width, height) {
+  const native = Math.min(window.devicePixelRatio || 2, 2);
+  const ratio = idleExtras[modelKey]
+    ? Math.max(native, Math.min(3, 1024 / Math.max(width, height, 1))) : native;
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+}
+
 function resize() {
   const width = Math.max(1, canvas.clientWidth || window.innerWidth);
   const height = Math.max(1, canvas.clientHeight || window.innerHeight);
+  updateDensity(width, height);
   renderer.setSize(width, height, false);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
@@ -500,6 +545,7 @@ async function load(key) {
   nextIdleGesture = animatedTime + 20;
   dragging = false;
   modelKey = key;
+  updateDensity(canvas.clientWidth, canvas.clientHeight);
   eyes = [];
   sleepLidWeight = mood === 'sleeping' ? 1 : 0;
   ears.L = ears.R = null;
@@ -508,6 +554,7 @@ async function load(key) {
   morphMeshes.smile = [];
   furColors.clear();
   lunaWing = null;
+  emberFire = null;
   effects.clearSurprise();
   model.traverse((node) => {
     if (node.isMesh) {
@@ -516,6 +563,7 @@ async function load(key) {
       materials.forEach(makeJelly);
       for (const material of materials) {
         const luna = key === 'pet3d-luna';
+        if (key === 'pet3d-ember' && material.name === 'Fire') emberFire = material;
         if (luna && material.name === 'Wing' && material.userData.glow) lunaWing = material;
         if ((furMaterialNames.has(material?.name) || (luna && material.name === 'Pistachio')) && !furColors.has(material)) {
           furColors.set(material, material.color.clone());

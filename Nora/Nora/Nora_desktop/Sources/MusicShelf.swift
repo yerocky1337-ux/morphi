@@ -3,14 +3,14 @@ import AppKit
 /// Keyboard, VoiceOver and pointer users all activate the whole artwork or row.
 final class MusicCard: NSButton {
     enum Content { case shortcut, album, create, station }
-    private let type: Content
-    private let fullName: String
+    private var type: Content
+    private var fullName: String
     private let name: NSTextField
     private let detail: NSTextField
     private let picture = MusicArtworkTile()
     private var tracker: NSTrackingArea?
     private var hot = false
-    private let activate: () -> Void
+    private var activate: () -> Void
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override var intrinsicContentSize: NSSize { .init(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
@@ -59,6 +59,22 @@ final class MusicCard: NSButton {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func mouseEntered(with event: NSEvent) { hot = true; needsDisplay = true }
     override func mouseExited(with event: NSEvent) { hot = false; needsDisplay = true }
+    func reuse(_ type: Content, title: String, subtitle: String, symbol: String,
+               colors: [NSColor], perform: @escaping () -> Void) {
+        self.type = type
+        activate = perform
+        fullName = title
+        name.stringValue = title
+        detail.stringValue = subtitle
+        picture.symbol = symbol
+        picture.colors = colors
+        picture.image = nil
+        picture.tiles.removeAll()
+        toolTip = title + ", " + subtitle
+        setAccessibilityLabel(toolTip)
+        needsLayout = true
+        needsDisplay = true
+    }
     func artwork(local: String?, links: [String]) { picture.loadArtwork(local:local,links:links) }
     override func layout() {
         super.layout()
@@ -141,15 +157,17 @@ final class MusicShelf: NSView {
 extension MusicArtworkTile {
     func loadArtwork(local: String?, links: [String]) {
         let picture = self
+        artworkRequest = UUID()
+        let request = artworkRequest
         if let local {
             MusicArtwork.shared.local(local, directory: Monitor.coversFolder) { [weak picture] image in
-                if let image { picture?.image = NSImage(cgImage: image, size: .zero) }
+                if picture?.artworkRequest == request, let image { picture?.image = NSImage(cgImage: image, size: .zero) }
             }
         } else {
             let count = links.count >= 4 ? 4 : min(1, links.count)
             for (index, link) in links.prefix(count).enumerated() {
                 MusicArtwork.shared.remote(link) { [weak picture] image in
-                    guard let picture, let image else { return }
+                    guard let picture, picture.artworkRequest == request, let image else { return }
                     let ns = NSImage(cgImage:image,size:.zero)
                     if picture.image == nil { picture.image = ns }
                     if count > 1 { picture.tiles[index] = ns; picture.needsDisplay = true }

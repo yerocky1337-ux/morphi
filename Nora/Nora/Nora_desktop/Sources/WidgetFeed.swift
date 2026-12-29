@@ -105,7 +105,7 @@ enum WidgetFeed {
 
     /// Ссылки из виджета: nora://toggle, nora://next, nora://previous, nora://music, nora://ask.
     static func handle(_ url: URL) {
-        guard url.scheme == "nora" else { return }
+        guard !AppLock.shared.blocksExternalInput, url.scheme == "nora" else { return }
         let monitor = Monitor.shared
         switch url.host ?? "" {
         // Кнопки плеера только управляют музыкой — окно Норы не выскакивает.
@@ -113,7 +113,8 @@ enum WidgetFeed {
         case "next": monitor.nextTrack(); return
         case "previous": monitor.previousTrack(); return
         case "ask": QuickNora.show(); return
-        default: break
+        case "music": break
+        default: return
         }
         NotificationCenter.default.post(name: .noraOpenScreen, object: 1)
         NSApp.activate(ignoringOtherApps: true)

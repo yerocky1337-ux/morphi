@@ -47,6 +47,7 @@ final class PlayerScreen: ScreenView {
     private lazy var discovery: MusicSearchView = {
         let view = MusicSearchView(frame: .zero)
         view.activePlaylistID = { [weak self] in self?.selectedID }
+        view.suggest = { [weak self] in self?.searchMusic($0) }
         return view
     }()
     private lazy var fileBrowser: MusicSearchView = {
@@ -55,13 +56,29 @@ final class PlayerScreen: ScreenView {
         view.configureFiles { [weak self] in self?.openFile() }
         return view
     }()
-    private var collectionMode: WorkspaceMode?
-    private weak var albums: MusicShelf?
+    private let moodContent = NSStackView.vertical(spacing: NoraUI.Space.control, alignment: .leading)
+    private lazy var moodWorkspace = makeCollectionWorkspace(moodContent)
+    private var revisionWork: DispatchWorkItem?
+    private var pendingRevision: UInt64?
+    private var artistIndex = MusicImportPlan.ArtistIndex()
+    private let artistGrid = MusicViewport(pitch:200,grid:true)
+    private var artistHeading: NSTextField?
+    private var likesCard: MusicCard?
+    private var likesCount = 0
+    private let albumGrid = MusicViewport(pitch:200,grid:true)
+    private var pageTrail = [(Monitor.PlaylistTrack,Bool)]()
+    private weak var detailPage:NSView?
+    private func closePage() {
+        pageTrail.removeAll()
+        musicDesk.previous.isEnabled = !pageTrail.isEmpty || !backStack.isEmpty
+        guard let detailPage else { return }
+        detailPage.removeFromSuperview()
+        workspace.subviews.forEach { $0.isHidden = false }
+    }
     private let workspace = NSView()
     private lazy var libraryWorkspace = buildMain()
     private let collectionContent = NSStackView.vertical(spacing: NoraUI.Space.control, alignment: .leading)
-    private lazy var collectionWorkspace = makeCollectionWorkspace()
-    private var collectionLimit = MusicScreenPaging.albumPage
+    private lazy var collectionWorkspace = makeCollectionWorkspace(collectionContent)
     private var libraryLimit = MusicScreenPaging.libraryPage
     private enum LibraryOrder: Int, CaseIterable {
         case added, recent, name, size
@@ -76,7 +93,8 @@ final class PlayerScreen: ScreenView {
     }
     private var libraryOrder = Monitor.isDemo ? LibraryOrder.added :
         LibraryOrder(rawValue:UserDefaults.standard.integer(forKey:"music_library_order")) ?? .added
-    private weak var moreAlbumsButton: NSButton?
+    private var playlistKeys = [String:[String]]()
+    private var renderedQuery: String?
     private weak var morePlaylistsButton: NSButton?
     private let playlistRows = NSStackView.vertical(spacing: 2, alignment: .leading)
     private var collectionRevision: UInt64?
@@ -219,6 +237,10 @@ final class PlayerScreen: ScreenView {
         nowPlayingBar = bar
         let desk = MusicWorkspace(sidebar: buildLibrary(), browser: workspace, bar: bar)
         musicDesk = desk
+        NotificationCenter.default.addObserver(self,selector:#selector(pageRequest(_:)),name:MusicPage.open,object:nil)
+        for label in [barArtist,barTitle] {
+            label.addGestureRecognizer(NSClickGestureRecognizer(target:self,action:#selector(currentPage(_:))))
+        }
         desk.previous.run = { [weak self] _ in self?.travel(forward: false) }
         desk.next.run = { [weak self] _ in self?.travel(forward: true) }
         desk.home.run = { [weak self] _ in self?.selectWorkspaceMode(.collection) }
@@ -228,7 +250,11 @@ final class PlayerScreen: ScreenView {
         subscriptions.observe(MusicMatchJob.changed) { [weak self] in self?.updateImportStatus() }
         subscriptions.observe(.init("noraWillLock")) { [weak self] in self?.soundPopover?.close() }
         updateImportStatus()
-        desk.onSearch = { [weak self] term in self?.searchMusic(term) }
+        desk.onPreview = { [weak self] term in
+            guard let self, self.discovery.localSearch else { return }
+            self.searchMusic(term, preview: true)
+        }
+        desk.onSearch = { [weak self] term in self?.searchMusic(term, play: true) }
         desk.onNarrowLibrary = { [weak self] in self?.showLibraryMenu() }
         desk.onNarrowChange = { [weak self] compact in
             if !compact { self?.refreshSidebar(Monitor.shared) }
@@ -459,6 +485,19 @@ final class PlayerScreen: ScreenView {
 
     @objc private func cancelMusicLookup() { MusicMatchJob.shared.cancel() }
 
+    @objc private func chooseMusicPalette(_ item: NSMenuItem) {
+        UserDefaults.standard.set(item.tag, forKey:"nora_music_palette")
+        layer?.backgroundColor = MusicStyle.background.cgColor
+        musicDesk.applyPalette()
+    }
+
+    @objc private func toggleMusicLite() {
+        let defaults = UserDefaults.standard
+        defaults.set(!defaults.bool(forKey:"nora_music_lite"), forKey:"nora_music_lite")
+        needsDisplay = true
+        subviews.forEach { $0.needsDisplay = true }
+    }
+
     private func showAddMenu(_ source: NSButton) {
         let menu = NSMenu()
         if MusicMatchJob.shared.label != nil {
@@ -466,7 +505,18 @@ final class PlayerScreen: ScreenView {
             menu.addItem(.separator())
         }
         menu.addItem(menuItem("Новый плейлист…", "plus", #selector(createPlaylist), nil))
-        menu.addItem(menuItem("Импорт по ссылке…", "link", #selector(showImport), nil))
+        let colors = NSMenu()
+        for (i, title) in MusicStyle.palettes.enumerated() {
+            let item = menuItem(title, "paintpalette", #selector(chooseMusicPalette(_:)), nil)
+            item.tag = i
+            item.state = i == MusicStyle.paletteIndex ? .on : .off
+            colors.addItem(item)
+        }
+        menu.addItem(withTitle:"Цвет фона",action:nil,keyEquivalent:"").submenu = colors
+        let lite = menuItem("Всегда меньше движения", "speedometer", #selector(toggleMusicLite), nil)
+        lite.state = UserDefaults.standard.bool(forKey:"nora_music_lite") ? .on : .off
+        menu.addItem(lite)
+        menu.addItem(menuItem("Импорт ссылки или списка…", "link", #selector(showImport), nil))
         menu.addItem(menuItem("Открыть файл…", "folder", #selector(openFile), nil))
         if !isStats, let current = selectedPlaylist {
             menu.addItem(menuItem("Добавить файлы в «\(current.name)»…", "music.note", #selector(addTracks), nil))
@@ -517,6 +567,7 @@ final class PlayerScreen: ScreenView {
     }
 
     private func travel(forward: Bool) {
+        if !forward, detailPage != nil { pageBack(); return }
         guard let entry = forward ? forwardStack.popLast() : backStack.popLast() else { return }
         if forward { backStack.append(location) } else { forwardStack.append(location) }
         if lyricMode != nil { presentLyrics(nil) }
@@ -532,22 +583,22 @@ final class PlayerScreen: ScreenView {
         if entry.mode == .search { discovery.run(lastSearch) }
     }
 
-    private func searchMusic(_ term: String) {
+    private func searchMusic(_ term: String, preview: Bool = false, play: Bool = false) {
         if MusicImport.service(for: term) != nil {
             musicDesk.search.stringValue = activeMode == .search ? lastSearch : ""
             importDialog(prefill: term)
             return
         }
-        if activeMode == .search, term != lastSearch { remember() }
-        selectWorkspaceMode(.search)
+        if !preview, activeMode == .search, term != lastSearch { remember() }
         lastSearch = term
-        musicDesk.search.stringValue = term
-        musicDesk.previous.isEnabled = !backStack.isEmpty
+        selectWorkspaceMode(.search)
+        if !preview { musicDesk.search.stringValue = term }
+        musicDesk.previous.isEnabled = !pageTrail.isEmpty || !backStack.isEmpty
         musicDesk.next.isEnabled = !forwardStack.isEmpty
-        discovery.run(term)
+        discovery.run(term, play: play)
     }
 
-    private func makeCollectionWorkspace() -> NSView {
+    private func makeCollectionWorkspace(_ collectionContent: NSStackView) -> NSView {
         let collection = makePanel(radius: 14, fill: MusicStyle.surface)
         let inset = NoraUI.Space.control
         let (collectionScroll, _) = makePanelScroll(collectionContent,
@@ -563,6 +614,7 @@ final class PlayerScreen: ScreenView {
     }
 
     private func selectWorkspaceMode(_ mode: WorkspaceMode) {
+        closePage()
         if lyricMode != nil { presentLyrics(nil) }
         guard activeMode != mode else { return }
         remember()
@@ -571,9 +623,10 @@ final class PlayerScreen: ScreenView {
     }
 
     private func workspaceModeChanged() {
+        closePage()
         let mode = activeMode
         musicDesk.home.selected = mode == .collection
-        musicDesk.previous.isEnabled = !backStack.isEmpty
+        musicDesk.previous.isEnabled = !pageTrail.isEmpty || !backStack.isEmpty
         musicDesk.next.isEnabled = !forwardStack.isEmpty
         musicDesk.search.stringValue = mode == .search ? lastSearch : ""
         for item in libraryRows { item.row.isSelected = mode == .library && item.id == selectedID }
@@ -590,7 +643,8 @@ final class PlayerScreen: ScreenView {
         case .library: panel = libraryWorkspace
         case .search: panel = discovery
         case .files: panel = fileBrowser
-        case .collection, .moods: panel = collectionWorkspace
+        case .collection: panel = collectionWorkspace
+        case .moods: panel = moodWorkspace
         }
         if let panel, panel.superview !== workspace {
             workspace.subviews.first?.removeFromSuperview()
@@ -635,11 +689,14 @@ final class PlayerScreen: ScreenView {
 
     private func rebuildCollectionIfNeeded() {
         let monitor = Monitor.shared
-        guard activeMode == .collection || activeMode == .moods,
-              collectionRevision != monitor.playlistRevision || collectionMode != activeMode else { return }
-        collectionRevision = monitor.playlistRevision
-        collectionMode = activeMode
-        collectionContent.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let collectionContent = activeMode == .moods ? moodContent : self.collectionContent
+        if activeMode == .moods {
+            guard moodContent.arrangedSubviews.isEmpty else { return }
+        } else {
+            guard activeMode == .collection, collectionRevision != monitor.playlistRevision else { return }
+            collectionRevision = monitor.playlistRevision
+        }
+
         func add(_ view: NSView) {
             collectionContent.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: collectionContent.widthAnchor).isActive = true
@@ -666,95 +723,83 @@ final class PlayerScreen: ScreenView {
             add(shelf)
             return
         }
-        let quick = MusicShelf(compact:true,columns:3)
-        for choice in [WorkspaceMode.library,.files,.moods] { quick.add(shortcut(choice)) }
-        add(quick)
-        let stream = MusicStreamBanner(target: self, action: #selector(startStream))
-        add(stream)
-        stream.heightAnchor.constraint(equalToConstant: 204).isActive = true
-        let header = NSStackView.horizontal(spacing: 10)
-        header.alignment = .centerY
-        header.addArrangedSubview(heading("Плейлисты"))
-        header.addArrangedSubview(NSView())
-        let create = MusicButton("plus", "Создать плейлист", .flat, caption:"Новый")
-        create.translatesAutoresizingMaskIntoConstraints = false
-        create.widthAnchor.constraint(equalToConstant:99).isActive = true
-        create.heightAnchor.constraint(equalToConstant:44).isActive = true
-        create.run = { [weak self] _ in self?.createPlaylist() }
-        header.addArrangedSubview(create)
-        add(header)
+        let count = monitor.playlists.first { $0.id == "nora-likes" }?.tracks.count ?? 0
+        if albumGrid.superview == nil {
+            let quick = MusicShelf(compact:true,columns:3)
+            let likes = shortcut(.library)
+            likesCard = likes
+            quick.add(likes)
+            quick.add(shortcut(.files))
+            quick.add(shortcut(.moods))
+            add(quick)
+            let stream = MusicStreamBanner(target: self, action: #selector(startStream))
+            add(stream)
+            stream.heightAnchor.constraint(equalToConstant: 204).isActive = true
+            let header = NSStackView.horizontal(spacing: 10)
+            header.alignment = .centerY
+            header.addArrangedSubview(heading("Плейлисты"))
+            header.addArrangedSubview(NSView())
+            let create = MusicButton("plus", "Создать плейлист", .flat, caption:"Новый")
+            create.translatesAutoresizingMaskIntoConstraints = false
+            create.widthAnchor.constraint(equalToConstant:99).isActive = true
+            create.heightAnchor.constraint(equalToConstant:44).isActive = true
+            create.run = { [weak self] _ in self?.createPlaylist() }
+            header.addArrangedSubview(create)
+            add(header)
 
-        let grid = MusicShelf()
-        albums = grid
-        add(grid)
-        appendCollectionRows(from:0)
-        var seeds: [Monitor.PlaylistTrack] = []
-        var artists = Set<String>()
-        for list in monitor.playlists.prefix(12) {
-            for track in list.tracks.prefix(15) where !track.disliked {
-                guard let artist = track.artist, !artist.isEmpty, artists.insert(artist.lowercased()).inserted else { continue }
-                seeds.append(track)
-                if seeds.count == 6 { break }
-            }
-            if seeds.count == 6 { break }
+            add(albumGrid)
+        } else if count != likesCount {
+            likesCard?.reuse(.shortcut,title:"Нравится",subtitle:trackCount(count),symbol:"heart.fill",
+                             colors:[MusicStyle.rose,MusicStyle.rgb(0xD6A8ED)]) { [weak self] in self?.select("nora-likes") }
         }
-        if !seeds.isEmpty {
-            add(heading("Радио по исполнителям"))
-            let stations = MusicShelf()
-            for track in seeds {
-                let artist = track.artist ?? track.displayName
-                let base = artistColor(artist)
-                let card = MusicCard(.station,artist,track.displayName,symbol:"waveform",
-                                     colors:[base.highlighted,base.shaded]) {
-                    Monitor.shared.toast(Monitor.shared.startWave(from: track.path))
-                }
-                card.artwork(local:nil, links: [track.coverURL].compactMap { $0 })
-                stations.add(card)
+        likesCount = count
+        let lists = monitor.playlists
+        albumGrid.update(lists.count+1,key:{ i in
+            guard i < lists.count else { return ["create"] }
+            let list = lists[i]
+            return [list.id,list.name,list.artHex,String(list.tracks.count),list.artImage ?? ""] + list.coverLinks
+        }, bind: { [weak self] view,i in
+            guard let self, let card = view as? MusicCard else { return }
+            guard i < lists.count else {
+                card.reuse(.create,title:"Новый плейлист",subtitle:"Собрать свой",symbol:"plus",colors:[.clear,.clear]) { [weak self] in self?.createPlaylist() }
+                card.artwork(local:nil,links:[])
+                return
             }
-            add(stations)
-        }
-    }
-
-    private func appendCollectionRows(from first: Int) {
-        guard let grid = albums else { return }
-        moreAlbumsButton?.removeFromSuperview()
-        let playlists = Monitor.shared.playlists
-        let visibleCount = min(playlists.count, collectionLimit)
-        guard first <= visibleCount else { return }
-        for playlist in playlists[first..<visibleCount] {
-            let base = color(of:playlist)
-            let id = playlist.id
-            let likes = usesBrandCover(playlist)
+            let playlist = lists[i], id = playlist.id
+            let base = self.color(of:playlist)
+            let likes = self.usesBrandCover(playlist)
             let tint = likes ? [MusicStyle.rose,MusicStyle.rgb(0xCE9EDC)] : [base.highlighted,base.shaded]
-            let card = MusicCard(.album,playlist.name,trackCount(playlist.tracks.count),
-                                 symbol: likes ? "heart.fill" : "music.note.list", colors:tint) { [weak self] in self?.select(id) }
-            let links = likes ? [] : playlist.coverLinks
-            card.artwork(local:playlist.artImage,links:links)
-            grid.add(card)
+            card.reuse(.album,title:playlist.name,subtitle:self.trackCount(playlist.tracks.count),
+                       symbol:likes ? "heart.fill" : "music.note.list",colors:tint) { [weak self] in self?.select(id) }
+            card.artwork(local:playlist.artImage,links:likes ? [] : playlist.coverLinks)
+        }) { _ in MusicCard(.album,"","",symbol:"",colors:[.clear,.clear]) {} }
+        guard artistIndex.update(lists) else { return }
+        let seeds = artistIndex.seeds
+        if seeds.isEmpty {
+            artistHeading?.removeFromSuperview()
+            artistHeading = nil
+            artistGrid.removeFromSuperview()
+        } else if artistHeading == nil {
+            let label = heading("Исполнители и радио")
+            artistHeading = label
+            add(label)
+            add(artistGrid)
         }
-        if visibleCount < playlists.count {
-            let more = makePillButton("Ещё плейлисты", symbol: "chevron.down", style: .plain, height: 30,
-                                      target: self, action: #selector(moreCollectionItems))
-            moreAlbumsButton = more
-            collectionContent.insertArrangedSubview(more, at:(collectionContent.arrangedSubviews.firstIndex(of:grid) ?? 0)+1)
-        } else {
-            grid.add(MusicCard(.create,"Новый плейлист","Собрать свой",symbol:"plus",
-                               colors:[.clear,.clear]) { [weak self] in self?.createPlaylist() })
-        }
+        artistGrid.update(seeds.count,key:{ i in
+            let t = seeds[i]
+            return [t.path,t.artist ?? "",t.displayName,t.album ?? "",t.coverURL ?? ""]
+        }, bind:{ [weak self] view,i in
+            guard let self, let card = view as? MusicCard else { return }
+            let track = seeds[i], artist = track.artist ?? track.displayName
+            let base = self.artistColor(artist)
+            card.reuse(.station,title:artist,subtitle:track.displayName,symbol:"waveform",
+                       colors:[base.highlighted,base.shaded]) { MusicPage.show(track) }
+            card.artwork(local:nil,links:[track.coverURL].compactMap { $0 })
+        }) { _ in MusicCard(.station,"","",symbol:"",colors:[.clear,.clear]) {} }
     }
 
     @objc private func startStream() {
         Monitor.shared.startStream()
-    }
-
-    @objc private func moreCollectionItems() {
-        guard collectionRevision == Monitor.shared.playlistRevision else {
-            rebuildCollectionIfNeeded()
-            return
-        }
-        let first = collectionLimit
-        collectionLimit += MusicScreenPaging.albumPage
-        appendCollectionRows(from: first)
     }
 
     private func buildLibrary() -> NSView {
@@ -1249,7 +1294,7 @@ final class PlayerScreen: ScreenView {
         panel.contentViewController = controller
         panel.contentSize = size
         panel.behavior = .transient
-        panel.animates = !Motion.off
+        panel.animates = !MusicStyle.lite
         panel.show(relativeTo:button.bounds,of:button,preferredEdge:.maxY)
         soundPopover = panel
         content.onSetup = { [weak panel] in panel?.close() }
@@ -1326,9 +1371,8 @@ final class PlayerScreen: ScreenView {
     }
 
     @objc private func moreLibraryItems() {
-        let first = libraryLimit
         libraryLimit += MusicScreenPaging.libraryPage
-        appendPlaylists(from: first)
+        syncPlaylistRows()
         playingSignature = nil
         updatePlayingState(Monitor.shared)
     }
@@ -1365,40 +1409,55 @@ final class PlayerScreen: ScreenView {
             }
         }
     }
-    private func appendPlaylists(from first: Int) {
-        morePlaylistsButton?.removeFromSuperview()
+    private func syncPlaylistRows() {
+        var old = [String:MusicLibraryRow]()
+        for item in libraryRows { old[item.id] = item.row as? MusicLibraryRow }
+        libraryRows.removeAll { $0.row is MusicLibraryRow }
+        var keys = [String:[String]]()
         let all = Monitor.shared.playlists
         let query = libraryQuery
         let playlists = ordered(query.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(query) })
         let end = min(libraryLimit, playlists.count)
-        guard first <= end else { return }
         // Сохранённый плейлист показываем сразу, даже если он на следующей странице.
         let selected = playlists.firstIndex { $0.id == selectedID }
-        var indices = Array(first..<end)
-        if first == 0, let selected, selected >= end {
+        var indices = Array(0..<end)
+        if let selected, selected >= end {
             indices.insert(selected, at: 0)
         }
-        let listed = Set(libraryRows.map(\.id))
         for index in indices {
-            let playlist = playlists[index]
-            guard !listed.contains(playlist.id) else { continue }
-            let row = MusicLibraryRow(playlist,count:trackCount(playlist.tracks.count),tint:color(of:playlist),
-                                      branded:usesBrandCover(playlist))
-            let title = row.title
-            row.isSelected = activeMode == .library && playlist.id == selectedID
+            let playlist = playlists[index], id = playlist.id
+            guard keys[id] == nil else { continue }
+            let key = [playlist.name,playlist.artHex,playlist.artImage ?? "",String(playlist.isPinned),
+                       String(playlist.tracks.count),playlist.service?.title ?? ""] + playlist.coverLinks
+            let row: MusicLibraryRow
+            if playlistKeys[id] == key, let existing = old.removeValue(forKey:id) {
+                row = existing
+            } else {
+                row = MusicLibraryRow(playlist,count:trackCount(playlist.tracks.count),tint:color(of:playlist),
+                                          branded:usesBrandCover(playlist))
+                row.isSelected = activeMode == .library && playlist.id == selectedID
 
-            let id = playlist.id
-            row.onTap = { [weak self] in self?.select(id) }
-            row.onDoubleTap = { [weak self] in
-                self?.select(id)
-                self?.playSelectedPlaylist(from: 0)
+                row.onTap = { [weak self] in self?.select(id) }
+                row.onDoubleTap = { [weak self] in
+                    self?.select(id)
+                    self?.playSelectedPlaylist(from: 0)
+                }
+                row.menuProvider = { [weak self] in self?.playlistMenu(id) }
             }
-            row.menuProvider = { [weak self] in self?.playlistMenu(id) }
-            playlistRows.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: playlistRows.widthAnchor).isActive = true
-            libraryRows.append((id, playlist.name, row, title))
+            let position = keys.count
+            keys[id] = key
+            libraryRows.append((id,playlist.name,row,row.title))
+            if playlistRows.arrangedSubviews.indices.contains(position),
+               playlistRows.arrangedSubviews[position] === row { continue }
+            old.removeValue(forKey:id)?.removeFromSuperview()
+            row.removeFromSuperview()
+            playlistRows.insertArrangedSubview(row,at:position)
+            row.widthAnchor.constraint(equalTo:playlistRows.widthAnchor).isActive = true
         }
-        if end < playlists.count {
+        old.values.forEach { $0.removeFromSuperview() }
+        playlistKeys = keys
+        if end == playlists.count { morePlaylistsButton?.removeFromSuperview() }
+        else if morePlaylistsButton?.superview == nil {
             let more = makePillButton("Ещё плейлисты", symbol: "chevron.down", style: .plain, height: 30,
                                       target: self, action: #selector(moreLibraryItems))
             morePlaylistsButton = more
@@ -1409,8 +1468,13 @@ final class PlayerScreen: ScreenView {
     private func rebuildLibrary() {
         sidebarRevision = Monitor.shared.playlistRevision
         playingSignature = nil
+        if renderedQuery == libraryQuery && libraryQuery.isEmpty {
+            syncPlaylistRows()
+            return
+        }
+        renderedQuery = libraryQuery
         libraryList.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        libraryRows.removeAll()
+        libraryRows.removeAll { !($0.row is MusicLibraryRow) }
         if libraryQuery.isEmpty {
             for mode in [WorkspaceMode.files,.moods] {
                 let view = shortcut(mode)
@@ -1427,10 +1491,9 @@ final class PlayerScreen: ScreenView {
         if !libraryQuery.isEmpty && "моя волна мой поток".localizedCaseInsensitiveContains(libraryQuery) {
             addMyWaveRow()
         }
-        playlistRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         libraryList.addArrangedSubview(playlistRows)
         playlistRows.widthAnchor.constraint(equalTo: libraryList.widthAnchor).isActive = true
-        appendPlaylists(from: 0)
+        syncPlaylistRows()
         // Поиск по всей медиатеке: треки из всех плейлистов сразу, щелчок — играть в своём плейлисте.
         var foundTracks = 0
         if libraryQuery.count >= 2 {
@@ -1517,14 +1580,14 @@ final class PlayerScreen: ScreenView {
     }
 
     nonisolated static func searchAsync(_ query: String, in playlists: [Monitor.Playlist],
-                                        limit: Int) async -> [(playlist: Int, track: Int)] {
-        let job = Task.detached(priority: .userInitiated) { searchLibrary(query, in: playlists, limit: limit) }
+                                        limit: Int, filter: Int = 0) async -> [(playlist: Int, track: Int)] {
+        let job = Task.detached(priority: .userInitiated) { searchLibrary(query, in: playlists, limit: limit, filter: filter) }
         return await withTaskCancellationHandler(operation: { await job.value }, onCancel: { job.cancel() })
     }
 
     /// Сначала совпадения с начала слова, без повторов по пути.
     nonisolated static func searchLibrary(_ query: String, in playlists: [Monitor.Playlist],
-                                          limit: Int = 40) -> [(playlist: Int, track: Int)] {
+                                          limit: Int = 40, filter: Int = 0) -> [(playlist: Int, track: Int)] {
         guard limit > 0 else { return [] }
         let q = query.lowercased(), word = " " + q
         var seen = Set<String>()
@@ -1533,7 +1596,14 @@ final class PlayerScreen: ScreenView {
             for (t, track) in playlist.tracks.enumerated() {
                 if t.isMultiple(of: 128), Task.isCancelled { return [] }
                 let title = track.displayName.lowercased(), artist = (track.artist ?? "").lowercased()
-                guard title.contains(q) || artist.contains(q), seen.insert(track.path).inserted else { continue }
+                let matches: Bool
+                switch filter {
+                case 1: matches = title.contains(q)
+                case 2: matches = artist.contains(q)
+                case 3: matches = (track.album ?? "").lowercased().contains(q)
+                default: matches = title.contains(q) || artist.contains(q)
+                }
+                guard matches, seen.insert(track.path).inserted else { continue }
                 let rank = title.hasPrefix(q) || artist.hasPrefix(q) ? 0
                     : (title.contains(word) || artist.contains(word) ? 1 : 2)
                 if hits[rank].count < limit { hits[rank].append((p, t)) }
@@ -1956,7 +2026,7 @@ final class PlayerScreen: ScreenView {
         shadow.shadowColor = NSColor(calibratedWhite: 0, alpha: 0.45)
         shadow.shadowBlurRadius = 22
         shadow.shadowOffset = NSSize(width: 0, height: -8)
-        tile.shadow = shadow
+        if !MusicStyle.lite { tile.shadow = shadow }
         let title = makeLabel("Мой топ", font: Theme.rounded(42, .bold))
         var metaParts = [period.caption.prefix(1).uppercased() + period.caption.dropFirst()]
         if total >= 60 {
@@ -2205,7 +2275,19 @@ final class PlayerScreen: ScreenView {
     override func refresh(_ monitor: Monitor) {
         super.refresh(monitor)
         if soundPopover?.isShown == true { roomAudio?.refresh() }
-        refreshWorkspace(monitor)
+        if sidebarRevision != monitor.playlistRevision && musicDesk.showsLibrary {
+            if pendingRevision != monitor.playlistRevision {
+                revisionWork?.cancel()
+                pendingRevision = monitor.playlistRevision
+                let work = DispatchWorkItem { [weak self] in
+                    self?.pendingRevision = nil
+                    self?.refreshWorkspace(Monitor.shared)
+                    self?.updatePlayingState(Monitor.shared)
+                }
+                revisionWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+            }
+        } else { refreshWorkspace(monitor) }
         // Статистика растёт каждую секунду звука — перерисовываем не чаще раза в 15 секунд.
         if activeMode == .library, monitor.listeningRevision != shownRevision, Date().timeIntervalSince(lastStatsBuild) > 15 {
             updateStatsSubtitle()
@@ -2328,7 +2410,7 @@ final class PlayerScreen: ScreenView {
 
         // Новый трек — обложка и подписи плавно перетекают, а не перескакивают.
         let shown = hasTrack ? monitor.trackTitle : ""
-        if shown != barShownTitle, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if shown != barShownTitle, !MusicStyle.lite {
             for view in [barCover, barTitle, barArtist] as [NSView] {
                 view.wantsLayer = true
                 let fade = CATransition()
@@ -2389,7 +2471,7 @@ final class PlayerScreen: ScreenView {
         barShuffle?.contentTintColor = monitor.shuffleEnabled ? Theme.accent : Theme.textMuted
 
         let playing = monitor.isPlaying && hasTrack
-        if barShownPlaying != playing, !Motion.off, let layer = barPlay?.layer {
+        if barShownPlaying != playing, !MusicStyle.lite, let layer = barPlay?.layer {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = 0.18
@@ -2405,21 +2487,23 @@ final class PlayerScreen: ScreenView {
     private func updatePosition(_ monitor: Monitor) {
         // Пока человек тянет ползунок — не перебиваем его значение. Полоса едет плавно, а не скачками.
         if NSEvent.pressedMouseButtons == 0 {
-            progress.maxValue = max(monitor.trackDuration, 1)
+            let duration = max(monitor.trackDuration, 1)
+            if progress.maxValue != duration { progress.maxValue = duration }
             let step = monitor.trackPosition - progress.doubleValue
-            if step > 0, step < 2.5, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if step > 0, step < 2.5, !MusicStyle.lite {
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = step
                     context.timingFunction = CAMediaTimingFunction(name: .linear)
                     progress.animator().doubleValue = monitor.trackPosition
                 }
-            } else {
+            } else if step != 0 {
                 progress.doubleValue = monitor.trackPosition
             }
-            volume.doubleValue = monitor.musicVolume
+            if volume.doubleValue != monitor.musicVolume { volume.doubleValue = monitor.musicVolume }
         }
-        timeLabel.stringValue = musicTime(monitor.trackPosition)
-        durationLabel.stringValue = musicTime(monitor.trackDuration)
+        let elapsed = musicTime(monitor.trackPosition), total = musicTime(monitor.trackDuration)
+        if timeLabel.stringValue != elapsed { timeLabel.stringValue = elapsed }
+        if durationLabel.stringValue != total { durationLabel.stringValue = total }
 
         barSleep?.contentTintColor = monitor.sleepTimerActive ? Theme.accent : Theme.textDim
         barSleep?.toolTip = monitor.sleepTimerLeft.map { "Таймер сна: \($0)" } ?? "Таймер сна"
@@ -2562,7 +2646,7 @@ final class PlayerScreen: ScreenView {
             activeMode = .library
             workspaceModeChanged()
         } else {
-            musicDesk.previous.isEnabled = !backStack.isEmpty
+            musicDesk.previous.isEnabled = !pageTrail.isEmpty || !backStack.isEmpty
             musicDesk.next.isEnabled = false
         }
         // Список перестраиваем после клика: строка, по которой щёлкнули, ещё обрабатывает событие.
@@ -2798,23 +2882,29 @@ final class PlayerScreen: ScreenView {
 
     private func importDialog(prefill: String?) {
         let alert = NSAlert()
-        alert.messageText = "Добавить музыку по ссылке"
+        alert.messageText = "Ссылка или список из медиатеки"
         alert.informativeText = "Скопируйте ссылку на трек, альбом или открытый плейлист из Яндекс Музыки, VK Музыки, Spotify или SoundCloud. Ссылка на профиль Яндекса добавит открытые плейлисты.\n\nНора сохраняет список и обложки. Полные записи играют через сервис и могут потребовать входа."
-        let controls = NSView(frame:NSRect(x:0,y:0,width:402,height:110))
-        let field = NSTextField(frame:NSRect(x:0,y:79,width:402,height:27))
-        field.placeholderString = "Ссылка на трек или плейлист"
-        field.setAccessibilityLabel("Ссылка на трек, альбом или плейлист")
+        alert.informativeText += "\nДля Apple Music и YouTube вставьте список. По одной строке «Исполнитель — Название». Список сверяется только с медиатекой Норы."
+        let controls = NSView(frame:NSRect(x:0,y:0,width:402,height:188))
+        let scroll = NSScrollView(frame:NSRect(x:0,y:79,width:402,height:106))
+        scroll.hasVerticalScroller = true
+        let field = NSTextView(frame:scroll.contentView.bounds)
+        field.isRichText = false
+        field.isVerticallyResizable = true
+        field.autoresizingMask = [.width]
+        field.setAccessibilityLabel("Ссылка или список треков")
+        scroll.documentView = field
         if let clip = prefill ?? NSPasteboard.general.string(forType:.string), MusicImport.service(for:clip) != nil {
-            field.stringValue = clip.trimmingCharacters(in:.whitespacesAndNewlines)
+            field.string = clip.trimmingCharacters(in:.whitespacesAndNewlines)
         }
-        let explicit = NSButton(checkboxWithTitle:"Предпочитать версии Explicit",target:nil,action:nil)
+        let explicit = NSButton(checkboxWithTitle:"Для ссылок предпочитать версии Explicit",target:nil,action:nil)
         explicit.frame = NSRect(x:0,y:47,width:402,height:26)
         explicit.state = UserDefaults.standard.object(forKey:"music_prefer_explicit") as? Bool == false ? .off : .on
         let help = NSTextField(wrappingLabelWithString:"Нора отправит названия треков и исполнителей в поиск Яндекс Музыки. Для песен без совпадений останется исходная версия.")
         help.frame = NSRect(x:2,y:0,width:396,height:45)
         help.font = .systemFont(ofSize:12)
         help.textColor = .secondaryLabelColor
-        controls.addSubview(field)
+        controls.addSubview(scroll)
         controls.addSubview(explicit)
         controls.addSubview(help)
         alert.accessoryView = controls
@@ -2822,9 +2912,37 @@ final class PlayerScreen: ScreenView {
         alert.addButton(withTitle:"Отмена")
         alert.window.initialFirstResponder = field
         guard alert.runModal() == .alertFirstButtonReturn, !AppLock.shared.isLocked else { return }
+        let input = field.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty else { return }
+        if !input.contains("://"), MusicImport.service(for: input) == nil {
+            previewList(input)
+            return
+        }
+        guard MusicImport.service(for: input) != nil else {
+            Monitor.shared.toast("Нет доступа к списку по этой ссылке. Вставьте названия треков построчно.")
+            return
+        }
         let search = explicit.state == .on
         if !Monitor.isDemo { UserDefaults.standard.set(search, forKey:"music_prefer_explicit") }
-        runImport(field.stringValue,preferExplicit:search)
+        runImport(input,preferExplicit:search)
+    }
+
+    private func previewList(_ input: String) {
+        Task { @MainActor [weak self] in
+            let monitor = Monitor.shared
+            let revision = monitor.playlistRevision
+            let plan = await MusicMatchJob.shared.matchList(input, in: monitor.playlists)
+            guard let self, self.window != nil, !AppLock.shared.isLocked else { return }
+            let alert = NSAlert()
+            alert.messageText = "Найдено уникальных треков: \(plan.tracks.count)"
+            alert.informativeText = "Пропущено (нет точного совпадения): \(plan.missing.count)\n" +
+                plan.missing.prefix(4).map { String($0.prefix(80)) }.joined(separator:"\n")
+            if !plan.tracks.isEmpty { alert.addButton(withTitle:"Создать плейлист") }
+            alert.addButton(withTitle:"Закрыть")
+            guard alert.runModal() == .alertFirstButtonReturn, !plan.tracks.isEmpty, !AppLock.shared.isLocked else { return }
+            guard revision == monitor.playlistRevision else { monitor.toast("Медиатека изменилась. Повторите импорт."); return }
+            self.didImport(monitor.importMatched(plan.tracks), note:nil, preferExplicit:false)
+        }
     }
 
     private func updateImportStatus() {
@@ -2844,13 +2962,59 @@ final class PlayerScreen: ScreenView {
         if preferExplicit, !list.tracks.isEmpty { MusicMatchJob.shared.enqueue(id) }
     }
 
-    private func runImport(_ link: String, preferExplicit: Bool = false) {
+    private func runImport(_ link: String, preferExplicit: Bool = false, approved:String? = nil) {
         let source = MusicImport.canonical(link)
         guard importsInFlight.insert(source).inserted else { return }
         updateImportStatus()
         if selectedPlaylist?.source.map(MusicImport.canonical) == source { heroSync?.isEnabled = false }
         let service = MusicImport.service(for: link)
-        Monitor.shared.importMusic(link,progress:{ [weak self] done,total in
+        guard let approved else {
+            let library = Monitor.shared.playlists
+            let revision = Monitor.shared.playlistRevision
+            DispatchQueue.global(qos:.userInitiated).async { [weak self] in
+                let result = Result { try MusicImportPlan.fetch(link) { _,_ in } }
+                let plans = (try? result.get()).map { MusicImportPlan.prepare($0.0,library:library) } ?? []
+                let tracks = plans.flatMap { $0.list.tracks }
+                let available = tracks.filter { !$0.skipInQueue }
+                let known = Set(library.flatMap { $0.tracks.map(\.path) })
+                let matches = available.filter { known.contains($0.path) }.count
+                let examples = MusicImport.textList(Array(available.prefix(4)))
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.importsInFlight.remove(source)
+                    self.updateImportStatus()
+                    if self.selectedPlaylist?.source.map(MusicImport.canonical) == source { self.heroSync?.isEnabled = true }
+                    guard !AppLock.shared.isLocked else { return }
+                    guard case let .success((items,total)) = result else {
+                        if service == .vk {
+                            VKMusicPanel.show(source) { [weak self] list in
+                                guard !AppLock.shared.isLocked else { return }
+                                let prompt = NSAlert()
+                                prompt.messageText = "Перенести из VK: \(list.tracks.count) треков?"
+                                prompt.informativeText = list.tracks.prefix(4).map(\.title).joined(separator:"\n")
+                                prompt.addButton(withTitle:"Перенести")
+                                prompt.addButton(withTitle:"Отмена")
+                                guard prompt.runModal() == .alertFirstButtonReturn, !AppLock.shared.isLocked else { return }
+                                Monitor.shared.importVK(list,from:source) { id in
+                                    if let id { self?.didImport(id,note:nil,preferExplicit:preferExplicit) }
+                                }
+                            }
+                        } else { Monitor.shared.toast("Список недоступен. Проверьте ссылку и доступ или вставьте названия построчно.") }
+                        return
+                    }
+                    let alert = NSAlert()
+                    alert.messageText = "Плейлисты: \(items.count) из \(total) · треков: \(tracks.count)"
+                    alert.informativeText = "Доступно: \(available.count), из них уже в медиатеке по ссылке: \(matches). Пропущено при воспроизведении: \(tracks.count-available.count).\n" + examples
+                    alert.addButton(withTitle:"Перенести")
+                    alert.addButton(withTitle:"Отмена")
+                    guard alert.runModal() == .alertFirstButtonReturn, !AppLock.shared.isLocked else { return }
+                    guard revision == Monitor.shared.playlistRevision else { Monitor.shared.toast("Медиатека изменилась. Повторите перенос."); return }
+                    self.runImport(link,preferExplicit:preferExplicit,approved:MusicImportPlan.stage(items,total:total))
+                }
+            }
+            return
+        }
+        Monitor.shared.importMusic(approved,progress:{ [weak self] done,total in
             guard let self, self.importsInFlight.contains(source), MusicMatchJob.shared.label == nil else { return }
             self.musicDesk.showActivity("Читаю плейлисты · \(done) из \(total)",progress:Double(done)/Double(total))
         }) { [weak self] result in
@@ -3071,6 +3235,8 @@ final class PlayerScreen: ScreenView {
         let track = playlist.tracks[index]
         let menu = NSMenu()
         menu.addItem(menuItem("Играть", "play.fill", #selector(menuPlayTrack(_:)), index))
+        menu.addItem(menuItem("Исполнитель","person.crop.circle",#selector(menuArtist(_:)),track))
+        menu.addItem(menuItem("Альбом","opticaldisc",#selector(menuAlbum(_:)),track))
         menu.addItem(menuItem("Играть следующим", "text.line.first.and.arrowtriangle.forward",
                               #selector(menuPlayNext(_:)), index))
         menu.addItem(menuItem("В очередь", "text.append", #selector(menuAddToQueue(_:)), index))
@@ -3197,6 +3363,12 @@ final class PlayerScreen: ScreenView {
 
     @objc private func showSleepTimer(_ sender: NSButton) { SleepTimerMenu.show(under: sender) }
 
+    @objc private func menuArtist(_ item:NSMenuItem) {
+        if let track = item.representedObject as? Monitor.PlaylistTrack { showPage(track,album:false) }
+    }
+    @objc private func menuAlbum(_ item:NSMenuItem) {
+        if let track = item.representedObject as? Monitor.PlaylistTrack { showPage(track,album:true) }
+    }
     @objc private func menuPlayTrack(_ sender: NSMenuItem) {
         guard let index = sender.representedObject as? Int else { return }
         playSelectedPlaylist(from: index)
@@ -3664,6 +3836,11 @@ private final class MusicTrackRow: HoverRowView {
                                font: Theme.text(11.5), color: Instrument.inkFaint)
         artist.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         artistLabel = artist
+        let route = MusicRoute(target:nil,action:nil)
+        route.track = track
+        route.target = route
+        route.action = #selector(MusicRoute.openPage)
+        artist.addGestureRecognizer(route)
         let info = NSStackView.vertical(spacing: 2, alignment: .leading)
         info.addArrangedSubview(titleLabel)
         if track.explicit == true || track.explicitPlayback != nil {
@@ -3925,4 +4102,141 @@ private final class RemoteCoverView: NSView {
 extension Notification.Name {
     /// Открыть эквалайзер «Музыки» — из настроек.
     static let noraOpenEqualizer = Notification.Name("noraOpenEqualizer")
+}
+
+private extension String { var nonEmptyMusic:String? { isEmpty ? nil : self } }
+
+enum MusicPage {
+    typealias Track = Monitor.PlaylistTrack
+    static let open = Notification.Name("NoraMusicPage")
+    static func show(_ track:Track, album:Bool = false) {
+        NotificationCenter.default.post(name:open,object:track,userInfo:["album":album])
+    }
+    static func button(_ track:Track) -> NSButton {
+        ClosureButton(symbol:"person.crop.circle",tip:"Исполнитель и альбом") { show(track) }
+    }
+}
+
+extension PlayerScreen {
+    @objc private func pageRequest(_ note:Notification) {
+        guard window != nil, !isHiddenOrHasHiddenAncestor, let track = note.object as? Monitor.PlaylistTrack else { return }
+        showPage(track,album:note.userInfo?["album"] as? Bool ?? false)
+    }
+    @objc private func currentPage(_ sender:NSClickGestureRecognizer) {
+        let m = Monitor.shared
+        guard let path = m.currentTrackPath, let track = m.track(at:path) else { return }
+        showPage(track,album:sender.view === barTitle)
+    }
+    private func pageBack() {
+        _ = pageTrail.popLast()
+        guard let previous = pageTrail.popLast() else { closePage(); return }
+        showPage(previous.0,album:previous.1)
+    }
+    private func showPage(_ seed:Monitor.PlaylistTrack,album:Bool) {
+        pageTrail.append((seed,album))
+        if pageTrail.count > 40 { pageTrail.removeFirst() }
+        musicDesk.previous.isEnabled = true
+        let m = Monitor.shared
+        let tracks = MusicImportPlan.page(seed,album:album,library:m.playlists)
+        let artist = seed.artist?.trimmingCharacters(in:.whitespacesAndNewlines).nonEmptyMusic ?? "Исполнитель неизвестен"
+        let title = album ? (seed.album?.trimmingCharacters(in:.whitespacesAndNewlines).nonEmptyMusic ?? "Альбом не указан") : artist
+        detailPage?.removeFromSuperview()
+        let content = NSStackView.vertical(spacing:12,alignment:.leading)
+        let (scroll,_) = makePanelScroll(content,insets:.init(top:14,left:14,bottom:14,right:14))
+        workspace.subviews.forEach { $0.isHidden = true }
+        workspace.addSubview(scroll)
+        scroll.pin(to:workspace)
+        detailPage = scroll
+        func action(_ name:String,_ run:@escaping ()->Void) -> InstrumentButton {
+            let button = InstrumentButton(name)
+            button.onTap = run
+            return button
+        }
+        let crumbs = NSStackView.horizontal(spacing:8)
+        let back = action("Назад") { [weak self] in self?.pageBack() }
+        back.keyEquivalent = "["
+        back.keyEquivalentModifierMask = .command
+        back.toolTip = "Назад (⌘[)"
+        crumbs.addArrangedSubview(back)
+        let crumb = makeLabel(album ? "Музыка  ›  \(artist)  ›  Альбом" : "Музыка  ›  Исполнитель",font:Theme.text(12))
+        crumb.lineBreakMode = .byTruncatingTail
+        crumbs.addArrangedSubview(crumb)
+        content.addArrangedSubview(crumbs)
+        let heading = makeLabel(title,font:Theme.text(22,.bold))
+        heading.lineBreakMode = .byTruncatingTail
+        content.addArrangedSubview(heading)
+        for v in [crumbs,heading] as [NSView] { v.widthAnchor.constraint(lessThanOrEqualTo:content.widthAnchor).isActive = true }
+        func play(_ items:[Monitor.PlaylistTrack]) {
+            guard !AppLock.shared.isLocked else { return }
+            m.toast(m.playMusicPage(items,name:title))
+        }
+        if artist == "Исполнитель неизвестен" || title == "Альбом не указан" {
+            content.addArrangedSubview(makeLabel("Нет полных данных. Показана выбранная запись.",font:Theme.text(12)))
+        }
+        let controls = NSStackView.horizontal(spacing:8)
+        controls.addArrangedSubview(action("Играть всё") { play(tracks) })
+        if album {
+            controls.addArrangedSubview(action("Перемешать") { play(tracks.shuffled()) })
+            controls.addArrangedSubview(ClosureButton(symbol:"doc.on.doc",tip:"Копировать список") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(MusicImport.textList(tracks),forType:.string)
+                m.toast("Список скопирован")
+            })
+            controls.addArrangedSubview(ClosureButton(symbol:"plus",tip:"Добавить альбом в плейлист…") { [weak self] in
+                guard !AppLock.shared.isLocked else { return }
+                let choices = m.playlists.filter { !$0.isImported }
+                let picker = NSPopUpButton(frame:NSRect(x:0,y:0,width:280,height:28))
+                picker.addItem(withTitle:"Новый плейлист")
+                for list in choices { picker.menu?.addItem(withTitle:list.name,action:nil,keyEquivalent:"") }
+                let dialog = NSAlert()
+                dialog.messageText = "Добавить альбом в плейлист"
+                dialog.informativeText = "Повторяющиеся треки будут пропущены."
+                dialog.accessoryView = picker
+                dialog.addButton(withTitle:"Добавить")
+                dialog.addButton(withTitle:"Отмена")
+                guard dialog.runModal() == .alertFirstButtonReturn, !AppLock.shared.isLocked else { return }
+                let index = picker.indexOfSelectedItem - 1
+                if choices.indices.contains(index) {
+                    m.toast(m.appendAlbum(tracks,to:choices[index].id))
+                } else if index == -1 {
+                    self?.didImport(m.importMatched(tracks),note:nil,preferExplicit:false)
+                }
+            })
+        } else {
+            controls.addArrangedSubview(action("Радио") { m.toast(m.startWave(from:seed.path)) })
+            let paths = Set(tracks.map(\.path))
+            let related = m.playlists.filter { $0.tracks.contains { paths.contains($0.path) } }
+                .flatMap(\.tracks).first { $0.artist != nil && !paths.contains($0.path) && !$0.disliked }
+            controls.addArrangedSubview(action("Похожие") { [weak self] in
+                guard let related else { m.toast("В общих плейлистах пока нет других исполнителей"); return }
+                self?.showPage(related,album:false)
+            })
+        }
+        content.addArrangedSubview(controls)
+        if !album {
+            var names = Set<String>()
+            for item in tracks where names.insert(item.album ?? "").inserted {
+                content.addArrangedSubview(action(item.album ?? "Альбом не указан") { [weak self] in self?.showPage(item,album:true) })
+            }
+        }
+        content.addArrangedSubview(makeLabel("Треки · \(tracks.count)",font:Theme.text(14,.semibold)))
+        let rows = MusicViewport(pitch:46)
+        content.addArrangedSubview(rows)
+        rows.fit(content)
+        rows.update(tracks.count,key:{ [tracks[$0].path] }) { i in
+            let row = NSStackView.horizontal(spacing:8)
+            row.addArrangedSubview(ClosureButton(symbol:"play.fill",tip:"Слушать с этой записи") { play(Array(tracks[i...])) })
+            let label = makeLabel(tracks[i].displayName,font:Theme.text(13))
+            label.lineBreakMode = .byTruncatingTail
+            row.addArrangedSubview(label)
+            row.addArrangedSubview(NSView())
+            return row
+        }
+    }
+}
+
+
+private final class MusicRoute:NSClickGestureRecognizer {
+    var track:Monitor.PlaylistTrack?
+    @objc func openPage() { if let track { MusicPage.show(track) } }
 }

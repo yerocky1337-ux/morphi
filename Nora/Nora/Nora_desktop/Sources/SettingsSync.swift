@@ -1,5 +1,8 @@
 import AppKit
 
+// Connect the redacting store in the application, keeping the standalone report independent.
+extension DiagnosticLogStore: SafeDiagnostics.LogExporter {}
+
 // MARK: - Сохранение и синхронизация настроек
 
 /// Копия всех настроек Норы в файле — чтобы они пережили обновление, переустановку
@@ -77,21 +80,12 @@ enum SettingsSync {
         guard !settings.isEmpty else { return 0 }
         if url == nil { lastSnapshot = settings as NSDictionary }
         let now = Date()
-        let payload: [String: Any] = [
-            "savedAt": now,
-            "host": Host.current().localizedName ?? "Mac",
-            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            "settings": settings,
-        ]
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: payload, format: .binary, options: 0)
-        else { return 0 }
+        guard let data = try? backupData(settings, savedAt: now) else { return 0 }
         var targets = url.map { [$0] } ?? [localURL]
         if url == nil, syncEnabled, let cloud = iCloudURL { targets.append(cloud) }
         var written = 0
         for target in targets {
-            try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
-                                                     withIntermediateDirectories: true)
-            if (try? data.write(to: target, options: .atomic)) != nil { written += 1 }
+            if (try? PrivateSecretsFile.replace(data, at: target)) != nil { written += 1 }
         }
         guard written > 0 else { return 0 }
         if url == nil {
@@ -100,6 +94,25 @@ enum SettingsSync {
             UserDefaults.standard.set(true, forKey: markerKey)
             restoring = false
         }
+        return settings.count
+    }
+
+    private static func backupData(_ settings: [String: Any], savedAt now: Date) throws -> Data {
+        let payload: [String: Any] = [
+            "savedAt": now,
+            "host": Host.current().localizedName ?? "Mac",
+            "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+            "settings": settings,
+        ]
+        return try PropertyListSerialization.data(fromPropertyList: payload, format: .binary, options: 0)
+    }
+
+    @discardableResult
+    static func saveEncrypted(to url: URL, passphrase: String) throws -> Int {
+        let settings = currentSettings()
+        guard !settings.isEmpty else { return 0 }
+        let plaintext = try backupData(settings, savedAt: Date())
+        try PrivateSecretsFile.replace(EncryptedBackup.seal(plaintext, passphrase: passphrase), at: url)
         return settings.count
     }
 
@@ -113,9 +126,13 @@ enum SettingsSync {
     }
 
     static func read(_ url: URL) -> Backup? {
-        guard let data = try? Data(contentsOf: url),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let settings = plist["settings"] as? [String: Any] else { return nil }
+        try? read(url, passphrase: nil)
+    }
+
+    static func read(_ url: URL, passphrase: String?) throws -> Backup {
+        let data = try EncryptedBackup.openOrLegacyPlaintext(Data(contentsOf: url), passphrase: passphrase).plaintext
+        guard let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let settings = plist["settings"] as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
         return Backup(savedAt: plist["savedAt"] as? Date ?? .distantPast,
                       host: plist["host"] as? String ?? "",
                       version: plist["version"] as? String ?? "",
